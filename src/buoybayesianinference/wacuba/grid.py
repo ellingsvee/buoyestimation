@@ -56,6 +56,14 @@ class Grid:
         return (2 * jnp.pi / self.lx) * (2 * jnp.pi / self.ly)
 
 
+def interpolate(grid: Grid, f_hat: Array, points: Array) -> Array:
+    kx = 2 * jnp.pi * jnp.fft.fftfreq(grid.nx, d=grid.dx)
+    ky = 2 * jnp.pi * jnp.fft.fftfreq(grid.ny, d=grid.dy)
+    along_x = jnp.exp(1j * jnp.outer(kx, points[:, 0]))
+    along_y = jnp.exp(1j * jnp.outer(ky, points[:, 1]))
+    return jnp.real(jnp.sum(along_y * (f_hat @ along_x), axis=0)) / (grid.nx * grid.ny)
+
+
 def build_sponge(
     grid: Grid, width: float, sigma_max: float, sides: str = "lrtb"
 ) -> Array:

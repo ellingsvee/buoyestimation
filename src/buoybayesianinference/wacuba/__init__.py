@@ -3,12 +3,11 @@ from buoybayesianinference.wacuba.environment import (
     Environment,
     build_environment,
     gaussian_bump,
-    # gaussian_vortex,
+    gaussian_vortex,
     spectral_divergence,
     spectral_gradient,
 )
-
-from buoybayesianinference.wacuba.grid import Grid, build_sponge
+from buoybayesianinference.wacuba.grid import Grid, build_sponge, interpolate
 from buoybayesianinference.wacuba.solver import (
     GRAVITY,
     WaveModel,

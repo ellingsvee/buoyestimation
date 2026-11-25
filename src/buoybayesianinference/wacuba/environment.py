@@ -51,12 +51,10 @@ def gaussian_bump(
     )
 
 
-#
-#
-# def gaussian_vortex(
-#     grid: Grid, center: tuple[float, float], radius: float, speed: float
-# ) -> tuple[Array, Array]:
-#     xx, yy = grid.coordinates
-#     dx, dy = xx - center[0], yy - center[1]
-#     profile = speed * jnp.exp(0.5 - (dx**2 + dy**2) / (2 * radius**2)) / radius
-#     return -profile * dy, profile * dx
+def gaussian_vortex(
+    grid: Grid, center: tuple[float, float], radius: float, speed: float
+) -> tuple[Array, Array]:
+    xx, yy = grid.coordinates
+    dx, dy = xx - center[0], yy - center[1]
+    profile = speed * jnp.exp(0.5 - (dx**2 + dy**2) / (2 * radius**2)) / radius
+    return -profile * dy, profile * dx
