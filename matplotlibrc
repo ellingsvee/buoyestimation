@@ -1,0 +1,12 @@
+text.usetex : True
+font.family : serif
+font.serif : Computer Modern Roman
+
+
+axes.labelsize : 18
+axes.titlesize : 20
+font.size : 18
+legend.fontsize : 18
+xtick.labelsize : 18
+ytick.labelsize : 18
+figure.titlesize : 18

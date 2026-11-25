@@ -8,8 +8,7 @@ from buoybayesianinference.wacuba.environment import (
     spectral_gradient,
 )
 
-# from buoybayesianinference.wacuba.grid import Grid, build_sponge, interpolate
-from buoybayesianinference.wacuba.grid import Grid
+from buoybayesianinference.wacuba.grid import Grid, build_sponge
 from buoybayesianinference.wacuba.solver import (
     GRAVITY,
     WaveModel,
