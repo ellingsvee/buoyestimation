@@ -1,11 +1,12 @@
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import partial
 
 import jax
 import jax.numpy as jnp
 from jax import Array
 from jax.scipy.linalg import cho_factor, cho_solve
+
+SEGMENT = 20
 
 
 @jax.tree_util.register_dataclass
@@ -17,153 +18,166 @@ class Gaussian:
 
 @jax.tree_util.register_dataclass
 @dataclass(frozen=True)
+class LinearGaussian:
+    matrix: Array
+    offset: Array
+    noise: Array
+
+
+@jax.tree_util.register_dataclass
+@dataclass(frozen=True)
+class Measurement:
+    model: LinearGaussian
+    value: Array
+
+
+@jax.tree_util.register_dataclass
+@dataclass(frozen=True)
+class Innovation:
+    residual: Array
+    cov: Array
+
+
+@dataclass(frozen=True)
 class StateSpace:
-    transition: Array
-    process_noise: Array
-    observation: Array
-    observation_noise: Array
-    observations: Array
-    trajectory_coupling: Array
+    prior: Gaussian
+    first: Measurement
+    step: Callable[[Array], tuple[LinearGaussian, Measurement]]
+    n_steps: int
 
 
-def _symmetrize(matrix: Array) -> Array:
+def symmetrize(matrix: Array) -> Array:
     return 0.5 * (matrix + matrix.T)
 
 
-def predict(state: Gaussian, transition: Array, process_noise: Array) -> Gaussian:
+def predict(state: Gaussian, transition: LinearGaussian) -> Gaussian:
+    a = transition.matrix
     return Gaussian(
-        transition @ state.mean,
-        _symmetrize(transition @ state.cov @ transition.T + process_noise),
+        a @ state.mean + transition.offset,
+        symmetrize(a @ state.cov @ a.T + transition.noise),
     )
 
 
-def update(
-    state: Gaussian, observation: Array, noise: Array, y: Array
-) -> tuple[Gaussian, Array]:
-    ph = state.cov @ observation.T
-    factor = cho_factor(observation @ ph + noise, lower=True)
-    residual = y - observation @ state.mean
-    gain = cho_solve(factor, ph.T).T
-    log_det = 2 * jnp.sum(jnp.log(jnp.diag(factor[0])))
-    log_likelihood = -0.5 * (
-        residual @ cho_solve(factor, residual) + log_det + y.size * jnp.log(2 * jnp.pi)
+def condition(state: Gaussian, measurement: Measurement) -> tuple[Gaussian, Innovation]:
+    h = measurement.model.matrix
+    residual = measurement.value - h @ state.mean - measurement.model.offset
+    shared = state.cov @ h.T
+    cov = symmetrize(h @ shared + measurement.model.noise)
+    gain = cho_solve(cho_factor(cov, lower=True), shared.T).T
+    posterior = Gaussian(
+        state.mean + gain @ residual, symmetrize(state.cov - gain @ shared.T)
     )
-    return (
-        Gaussian(state.mean + gain @ residual, _symmetrize(state.cov - gain @ ph.T)),
-        log_likelihood.astype(jnp.float64),
+    return posterior, Innovation(residual, cov)
+
+
+def log_density(innovation: Innovation) -> Array:
+    factor, _ = cho_factor(innovation.cov, lower=True)
+    whitened = jax.scipy.linalg.solve_triangular(
+        factor, innovation.residual, lower=True
     )
+    log_det = 2 * jnp.sum(jnp.log(jnp.diag(factor)))
+    size = innovation.residual.size
+    return -0.5 * (whitened @ whitened + log_det + size * jnp.log(2 * jnp.pi))
 
 
-def transition_at(model: StateSpace, k: Array) -> Array:
-    start = model.transition.shape[0] - model.trajectory_coupling.shape[1]
-    return model.transition.at[start:].add(model.trajectory_coupling[k])
+def advance(
+    space: StateSpace, state: Gaussian, k: Array
+) -> tuple[Gaussian, Innovation]:
+    transition, measurement = space.step(k)
+    return condition(predict(state, transition), measurement)
 
 
-def innovation_moments(model: StateSpace, prior: Gaussian) -> tuple[Array, Array]:
-    def step(predicted: Gaussian, k: Array) -> tuple[Gaussian, tuple[Array, Array]]:
-        new, _ = _filter_step(model, predicted, k)
-        observation = model.observation[k]
-        residual = model.observations[k] - observation @ predicted.mean
-        covariance = _symmetrize(
-            observation @ predicted.cov @ observation.T + model.observation_noise
-        )
-        return new, (residual, covariance)
-
-    _, (residuals, covariances) = jax.lax.scan(
-        step, prior, jnp.arange(model.observations.shape[0])
-    )
-    return residuals, covariances
+def first_state(space: StateSpace) -> tuple[Gaussian, Innovation]:
+    return condition(space.prior, space.first)
 
 
-def innovations(model: StateSpace, prior: Gaussian) -> tuple[Array, Array]:
-    """
-    The Kalman filter innovations, but return the residuals and covariances.
-    """
-    residuals, covariances = innovation_moments(model, prior)
-    return residuals, jnp.diagonal(covariances, axis1=1, axis2=2)
+def innovations(space: StateSpace) -> tuple[Innovation, Innovation]:
+    state, first = first_state(space)
+
+    def step(state: Gaussian, k: Array) -> tuple[Gaussian, Innovation]:
+        return advance(space, state, k)
+
+    _, rest = jax.lax.scan(step, state, jnp.arange(space.n_steps))
+    return first, rest
 
 
-def _filter_step(
-    model: StateSpace, predicted: Gaussian, k: Array
-) -> tuple[Gaussian, tuple[Gaussian, Array]]:
-    filtered, term = update(
-        predicted, model.observation[k], model.observation_noise, model.observations[k]
-    )
-    new = predict(filtered, transition_at(model, k), model.process_noise)
-    return new, (filtered, term)
+def segments(n_steps: int, segment: int) -> Array:
+    n_segments = -(-n_steps // segment)
+    return jnp.arange(n_segments * segment).reshape(n_segments, segment)
 
 
-def _filter_steps(
-    model: StateSpace,
-    predicted: Gaussian,
-    index: Array,
-) -> tuple[Gaussian, tuple[Gaussian, Array]]:
-    return jax.lax.scan(partial(_filter_step, model), predicted, index)
+def within[T](n_steps: int, k: Array, new: T, old: T) -> T:
+    return jax.tree.map(lambda a, b: jnp.where(k < n_steps, a, b), new, old)
 
 
-def log_likelihood(model: StateSpace, prior: Gaussian, segment: int) -> Array:
-    n_steps = model.observations.shape[0]
-    assert n_steps % segment == 0
+def log_likelihood(space: StateSpace, segment: int = SEGMENT) -> Array:
+    state, first = first_state(space)
+
+    def step(state: Gaussian, k: Array) -> tuple[Gaussian, Array]:
+        new, innovation = advance(space, state, k)
+        term = jnp.where(k < space.n_steps, log_density(innovation), 0.0)
+        return within(space.n_steps, k, new, state), term
 
     @jax.checkpoint
-    def forward(predicted: Gaussian, segment_index: Array) -> tuple[Gaussian, Array]:
-        new, (_, terms) = _filter_steps(model, predicted, segment_index)
-        return new, jnp.sum(terms)
+    def run(state: Gaussian, steps: Array) -> tuple[Gaussian, Array]:
+        state, terms = jax.lax.scan(step, state, steps)
+        return state, jnp.sum(terms)
 
-    _, terms = jax.lax.scan(forward, prior, jnp.arange(n_steps).reshape(-1, segment))
-    return jnp.sum(terms)
+    _, terms = jax.lax.scan(run, state, segments(space.n_steps, segment))
+    return log_density(first) + jnp.sum(terms)
 
 
-def kalman_smoother(
-    model: StateSpace,
-    prior: Gaussian,
+def smooth(filtered: Gaussian, transition: LinearGaussian, later: Gaussian) -> Gaussian:
+    predicted = predict(filtered, transition)
+    factor = cho_factor(predicted.cov, lower=True)
+    gain = cho_solve(factor, transition.matrix @ filtered.cov).T
+    return Gaussian(
+        filtered.mean + gain @ (later.mean - predicted.mean),
+        symmetrize(filtered.cov + gain @ (later.cov - predicted.cov) @ gain.T),
+    )
+
+
+def rts_smoother(
+    space: StateSpace,
     summarize: Callable[[Gaussian, Array], object],
-    segment: int,
+    segment: int = SEGMENT,
 ) -> tuple[object, Array]:
-    n_steps = model.observations.shape[0]
-    n_segments = n_steps // segment
-    assert n_segments * segment == n_steps
-    index = jnp.arange(n_steps).reshape(n_segments, segment)
+    n_steps = space.n_steps
+    state, first = first_state(space)
+
+    def step(state: Gaussian, k: Array) -> tuple[Gaussian, tuple[Gaussian, Array]]:
+        new, innovation = advance(space, state, k)
+        term = jnp.where(k < n_steps, log_density(innovation), 0.0)
+        return within(n_steps, k, new, state), (state, term)
 
     def forward(
-        predicted: Gaussian, segment_index: Array
+        state: Gaussian, steps: Array
     ) -> tuple[Gaussian, tuple[Gaussian, Array]]:
-        new, (_, terms) = _filter_steps(model, predicted, segment_index)
-        return new, (predicted, jnp.sum(terms))
+        new, (_, terms) = jax.lax.scan(step, state, steps)
+        return new, (state, jnp.sum(terms))
 
-    _, (checkpoints, terms) = jax.lax.scan(forward, prior, index)
+    index = segments(n_steps, segment)
+    last, (starts, terms) = jax.lax.scan(forward, state, index)
 
-    def smooth_step(
-        smoothed: Gaussian, inputs: tuple[Gaussian, Array]
+    def backward_step(
+        later: Gaussian, inputs: tuple[Gaussian, Array]
     ) -> tuple[Gaussian, object]:
         filtered, k = inputs
-        is_last = k == n_steps - 1
-        transition = transition_at(model, k)
-        predicted = predict(filtered, transition, model.process_noise)
-        factor = cho_factor(predicted.cov, lower=True)
-        gain = cho_solve(factor, transition @ filtered.cov).T
-        rts = Gaussian(
-            filtered.mean + gain @ (smoothed.mean - predicted.mean),
-            _symmetrize(filtered.cov + gain @ (smoothed.cov - predicted.cov) @ gain.T),
-        )
-        new = Gaussian(
-            jnp.where(is_last, filtered.mean, rts.mean),
-            jnp.where(is_last, filtered.cov, rts.cov),
-        )
-        return new, summarize(new, k)
+        smoothed = within(n_steps, k, smooth(filtered, space.step(k)[0], later), later)
+        return smoothed, summarize(smoothed, k)
 
     def backward(
-        smoothed: Gaussian, inputs: tuple[Gaussian, Array]
+        later: Gaussian, inputs: tuple[Gaussian, Array]
     ) -> tuple[Gaussian, object]:
-        checkpoint, segment_index = inputs
-        _, (filtered, _) = _filter_steps(model, checkpoint, segment_index)
-        return jax.lax.scan(
-            smooth_step, smoothed, (filtered, segment_index), reverse=True
-        )
+        start, steps = inputs
+        _, (filtered, _) = jax.lax.scan(step, start, steps)
+        return jax.lax.scan(backward_step, later, (filtered, steps), reverse=True)
 
-    _, summaries = jax.lax.scan(backward, prior, (checkpoints, index), reverse=True)
+    _, summaries = jax.lax.scan(backward, last, (starts, index), reverse=True)
 
-    def flatten_segments(values: Array) -> Array:
-        return values.reshape(n_steps, *values.shape[2:])
+    def records(values: Array, final: Array) -> Array:
+        flat = values.reshape(-1, *values.shape[2:])[:n_steps]
+        return jnp.concatenate([flat, final[None]])
 
-    return jax.tree.map(flatten_segments, summaries), jnp.sum(terms)
+    summaries = jax.tree.map(records, summaries, summarize(last, jnp.asarray(n_steps)))
+    return summaries, log_density(first) + jnp.sum(terms)
