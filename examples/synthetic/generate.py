@@ -44,6 +44,7 @@ def recording(config: Config) -> Recording:
         steps_per_record=round(config.record.interval / config.truth.dt),
         n_records=config.record.steps,
         window=config.window.slices,
+        vertical_stokes=config.waves.vertical_stokes,
     )
 
 

@@ -1,4 +1,5 @@
 import time
+from functools import partial
 from dataclasses import dataclass
 
 import jax
@@ -12,16 +13,20 @@ from buoyestimation.inference import (
     Problem,
     build_problem,
     estimate_current,
+    fisher_information,
     innovations,
     log_marginal,
     reconstruct,
+    scaled_noise,
     state_space,
+    with_unresolved,
 )
 from buoyestimation.model import (
     CurrentModel,
     Modes,
     StochasticSponge,
     TimeQuadrature,
+    Unresolved,
     band_modes,
     build_dynamics,
     elevation_rows,
@@ -32,6 +37,7 @@ from buoyestimation.model import (
     sponge_profile,
     stochastic_sponge,
     stokes_drift,
+    unresolved,
 )
 from buoyestimation.model.observations import elevation_operator
 from examples.synthetic.configs import Config, load_config
@@ -53,21 +59,29 @@ class Setting:
     sponge: StochasticSponge
     quadrature: TimeQuadrature
     drift: Array
+    unresolved: Unresolved
 
 
 def build_setting(config: Config) -> Setting:
     grid = config.window.grid
     modes = band_modes(grid, config.spectrum, config.band)
     quadrature = gauss_legendre(config.model.time_nodes, config.record.interval)
+    drift = stokes_drift(
+        modes,
+        config.band,
+        config.spectrum,
+        quadrature,
+        config.support,
+        config.waves.vertical_stokes,
+    )
     return Setting(
         modes=modes,
         sponge=stochastic_sponge(
             modes, sponge_profile(grid, config.sponge, config.spectrum)
         ),
         quadrature=quadrature,
-        drift=stokes_drift(
-            modes, config.band, config.spectrum, quadrature, config.support
-        ),
+        drift=drift,
+        unresolved=unresolved(config.band, config.spectrum, config.support),
     )
 
 
@@ -98,7 +112,7 @@ def training_problem(
         dynamics,
         current,
         measurements,
-        noise,
+        with_unresolved(noise, setting.unresolved),
         setting.quadrature,
         setting.drift,
     )
@@ -120,6 +134,7 @@ def smooth(
     problem: Problem,
     beta: Array,
     observations: Observations,
+    log_noise: np.ndarray,
 ) -> Smoothed:
     grid, n_train = config.window.grid, config.train.size
     field_rows = elevation_rows(setting.modes, grid.points).astype(jnp.float32)
@@ -131,17 +146,50 @@ def smooth(
     elapsed = time.perf_counter() - start
     z = np.asarray(standardized_innovations(problem, beta))
     shape = (-1, grid.ny, grid.nx)
+    unresolved_variance = float(setting.unresolved.elevation)
     return Smoothed(
         field_mean=np.asarray(result.field.mean).reshape(shape),
-        field_variance=np.asarray(result.field.variance).reshape(shape),
+        field_variance=np.asarray(result.field.variance).reshape(shape)
+        + unresolved_variance,
         heldout_mean=np.asarray(result.points.mean),
-        heldout_variance=np.asarray(result.points.variance),
+        heldout_variance=np.asarray(result.points.variance) + unresolved_variance,
         position_mean=np.asarray(result.positions.mean),
         position_variance=np.asarray(result.positions.variance),
         elevation_innovations=z[:, :n_train],
         position_innovations=as_vectors(z[:, n_train:], n_train),
         log_likelihood=float(result.log_likelihood),
         elapsed=elapsed,
+        log_noise=np.asarray(log_noise),
+    )
+
+
+def known_noise(config: Config, problem: Problem) -> np.ndarray:
+    estimation = config.estimation
+    result = estimate_current(
+        problem,
+        estimation.method,
+        tolerance=estimation.tolerance,
+        max_steps=estimation.max_steps,
+        noise_scale=estimation.noise_scale,
+    )
+    return result.log_noise
+
+
+def report_noise(label: str, log_noise: np.ndarray) -> None:
+    print(f"{label}: noise variance factors {np.round(np.exp(log_noise), 3)}")
+
+
+SILENCED = float(np.log(1e6))
+
+
+def channel_information(problem: Problem, beta: Array) -> np.ndarray:
+    def information(log_factors: tuple[float, float]) -> np.ndarray:
+        silenced = scaled_noise(problem, jnp.asarray(log_factors, jnp.float32))
+        model = partial(state_space, silenced)
+        return np.asarray(fisher_information(model, beta.astype(jnp.float32)))
+
+    return np.stack(
+        [information(f) for f in ((0.0, 0.0), (SILENCED, 0.0), (0.0, SILENCED))]
     )
 
 
@@ -174,8 +222,10 @@ def estimate(config: Config, problem: Problem, current: CurrentModel) -> Estimat
         scale=current.scale,
         tolerance=estimation.tolerance,
         max_steps=estimation.max_steps,
+        noise_scale=estimation.noise_scale,
     )
     elapsed = time.perf_counter() - start
+    problem = scaled_noise(problem, jnp.asarray(result.log_noise))
     se = np.sqrt(np.abs(np.diag(result.covariance)))
     width = np.where(np.isfinite(se) & (se > 0), se, np.asarray(current.scale))
     offsets, values = likelihood_slices(config, problem, result.beta, width)
@@ -197,7 +247,23 @@ def estimate(config: Config, problem: Problem, current: CurrentModel) -> Estimat
         slice_offsets=offsets,
         slice_values=values,
         elapsed=elapsed,
+        log_noise=result.log_noise,
+        log_noise_se=result.log_noise_se,
+        channel_information=channel_information(problem, jnp.asarray(result.beta)),
     )
+
+
+def report_unresolved(config: Config, setting: Setting) -> None:
+    waves = setting.unresolved
+    elevation = float(jnp.sqrt(waves.elevation))
+    displacement = np.sqrt(np.diag(np.asarray(waves.displacement)))
+    print(
+        f"unresolved eta std {elevation:.3f} m "
+        f"(noise {config.buoys.elevation_noise_std:.3f} m), "
+        f"displacement std {displacement[0]:.3f}, {displacement[1]:.3f} m "
+        f"(noise {config.buoys.position_noise_std:.3f} m)"
+    )
+    print(f"Stokes drift {np.asarray(setting.drift)} m/s")
 
 
 def report_quadrature(config: Config, setting: Setting, positions: np.ndarray) -> None:
@@ -214,12 +280,16 @@ def main() -> None:
     observations = load(Observations, observations_path(output))
     setting = build_setting(config)
     print(f"{config.name}: {setting.modes.dim} wave states")
+    report_unresolved(config, setting)
     report_quadrature(config, setting, observations.positions[:, config.train])
 
     truth = load(Truth, truth_path(output))
     oracle = known_current(jnp.asarray(truth.ux), jnp.asarray(truth.uy))
     problem = training_problem(config, setting, oracle, observations)
-    known = smooth(config, setting, problem, jnp.zeros(0), observations)
+    log_noise = known_noise(config, problem)
+    report_noise("known current", log_noise)
+    problem = scaled_noise(problem, jnp.asarray(log_noise))
+    known = smooth(config, setting, problem, jnp.zeros(0), observations, log_noise)
     save(known, output / "known.npz")
     print(f"known current: smoothed in {known.elapsed:.1f} s")
 
@@ -231,8 +301,15 @@ def main() -> None:
         f"{config.estimation.optimizer.value}: {estimation.log_marginals.size} steps "
         f"in {estimation.elapsed:.1f} s, converged {estimation.converged}"
     )
+    report_noise("estimated current", estimation.log_noise)
+    problem = scaled_noise(problem, jnp.asarray(estimation.log_noise))
     estimated = smooth(
-        config, setting, problem, jnp.asarray(estimation.beta), observations
+        config,
+        setting,
+        problem,
+        jnp.asarray(estimation.beta),
+        observations,
+        estimation.log_noise,
     )
     save(estimated, output / "estimated.npz")
     print(f"estimated current: smoothed in {estimated.elapsed:.1f} s")

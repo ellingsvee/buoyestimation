@@ -26,12 +26,14 @@ from buoyestimation.model import (
     step_moments,
     stochastic_sponge,
     stokes_drift,
+    stokes_velocity,
     transition,
     velocity_rows,
+    vertical_stokes_velocity,
     wave_operator,
     wave_step_moments,
 )
-from buoyestimation.prior import Band, WaveSpectrum
+from buoyestimation.prior import Band, WaveSpectrum, intrinsic_frequency
 from buoyestimation.wacuba import Grid, flat_dtn
 
 SPECTRUM = WaveSpectrum(hs=1.5, tp=8.0, theta0=0.0, spread=10.0, depth=30.0)
@@ -248,3 +250,16 @@ def test_drift_correction_matches_exact_drifters(modes):
     corrected = drift_error(expected)
     assert uncorrected == pytest.approx(float(expected[0]), rel=0.2)
     assert abs(corrected) < 0.15 * float(expected[0])
+
+
+def test_surface_stokes_drift_is_the_classical_formula():
+    k = jnp.linspace(0.01, 0.5, 50)
+    kx, ky = k * 0.8, k * 0.6
+    sigma = intrinsic_frequency(k, SPECTRUM.depth)
+    variance = jnp.full_like(k, 0.5)
+    total = stokes_velocity(kx, ky, variance, sigma) + vertical_stokes_velocity(
+        kx, ky, variance, sigma
+    )
+    kh = k * SPECTRUM.depth
+    classical = sigma * k * 2 * variance * jnp.cosh(2 * kh) / (2 * jnp.sinh(kh) ** 2)
+    assert jnp.allclose(jnp.hypot(total[:, 0], total[:, 1]), classical, rtol=1e-10)

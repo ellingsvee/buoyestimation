@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from math import factorial
 
@@ -133,18 +134,34 @@ def resolved_drift(modes: Modes, quadrature: TimeQuadrature) -> Array:
     return missed @ stokes_velocity(modes.kx, modes.ky, modes.scale**2, modes.sigma)
 
 
+def vertical_stokes_velocity(
+    kx: Array, ky: Array, variance: Array, sigma: Array
+) -> Array:
+    return (variance * sigma)[:, None] * jnp.stack([kx, ky], axis=-1)
+
+
+def _spectral_drift(
+    spectrum: WaveSpectrum,
+    support: Band | None,
+    velocity: Callable[[Array, Array, Array, Array], Array],
+    exclude: Band | None = None,
+) -> Array:
+    quadrature = polar_quadrature(spectrum, *VARIANCE_QUADRATURE, support)
+    weight = quadrature.weight
+    if exclude is not None:
+        weight = weight * ~in_band(exclude, spectrum, quadrature.kx, quadrature.ky)
+    sigma = intrinsic_frequency(jnp.hypot(quadrature.kx, quadrature.ky), spectrum.depth)
+    return jnp.sum(velocity(quadrature.kx, quadrature.ky, weight, sigma), axis=0)
+
+
 def unresolved_drift(
     band: Band, spectrum: WaveSpectrum, support: Band | None = None
 ) -> Array:
-    quadrature = polar_quadrature(spectrum, *VARIANCE_QUADRATURE, support)
-    outside = ~in_band(band, spectrum, quadrature.kx, quadrature.ky)
-    sigma = intrinsic_frequency(jnp.hypot(quadrature.kx, quadrature.ky), spectrum.depth)
-    return jnp.sum(
-        stokes_velocity(
-            quadrature.kx, quadrature.ky, quadrature.weight * outside, sigma
-        ),
-        axis=0,
-    )
+    return _spectral_drift(spectrum, support, stokes_velocity, exclude=band)
+
+
+def vertical_drift(spectrum: WaveSpectrum, support: Band | None = None) -> Array:
+    return _spectral_drift(spectrum, support, vertical_stokes_velocity)
 
 
 def stokes_drift(
@@ -153,10 +170,12 @@ def stokes_drift(
     spectrum: WaveSpectrum,
     quadrature: TimeQuadrature,
     support: Band | None = None,
+    vertical: bool = False,
 ) -> Array:
-    return resolved_drift(modes, quadrature) + unresolved_drift(
+    horizontal = resolved_drift(modes, quadrature) + unresolved_drift(
         band, spectrum, support
     )
+    return horizontal + vertical_drift(spectrum, support) if vertical else horizontal
 
 
 def build_track(

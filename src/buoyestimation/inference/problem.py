@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import jax
 import jax.numpy as jnp
@@ -17,6 +17,7 @@ from buoyestimation.model import (
     Modes,
     TimeQuadrature,
     Track,
+    Unresolved,
     build_track,
     components,
     increments,
@@ -88,6 +89,23 @@ def build_problem(
         measurements=measurements,
         noise=noise,
     )
+
+
+def with_unresolved(noise: Noise, waves: Unresolved) -> Noise:
+    return Noise(noise.elevation + waves.elevation, noise.position + waves.displacement)
+
+
+NOISE_PARAMETERS = 2
+
+
+def scaled_noise(problem: Problem, log_factors: Array) -> Problem:
+    if log_factors.size == 0:
+        return problem
+    factors = jnp.exp(log_factors)
+    noise = Noise(
+        problem.noise.elevation * factors[0], problem.noise.position * factors[1]
+    )
+    return replace(problem, noise=noise)
 
 
 def elevation_noise(problem: Problem) -> Array:

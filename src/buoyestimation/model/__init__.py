@@ -5,6 +5,8 @@ from buoyestimation.model.current import (
     fourier_fields,
     fourier_wavevectors,
     known_current,
+    local_current,
+    local_fields,
 )
 from buoyestimation.model.dynamics import (
     Dynamics,
@@ -55,8 +57,11 @@ from buoyestimation.model.trajectories import (
     stokes_drift,
     stokes_velocity,
     unresolved_drift,
+    vertical_drift,
+    vertical_stokes_velocity,
     wave_step_moments,
 )
+from buoyestimation.model.unresolved import Unresolved, unresolved
 
 __all__ = [
     "CurrentModel",
@@ -68,6 +73,7 @@ __all__ = [
     "StochasticSponge",
     "TimeQuadrature",
     "Track",
+    "Unresolved",
     "absorption_matrix",
     "amplitudes",
     "band_modes",
@@ -90,6 +96,8 @@ __all__ = [
     "increments",
     "joint_step",
     "known_current",
+    "local_current",
+    "local_fields",
     "matrix_of",
     "mode_patterns",
     "node_count",
@@ -102,7 +110,10 @@ __all__ = [
     "stokes_velocity",
     "synthesize",
     "transition",
+    "unresolved",
     "unresolved_drift",
+    "vertical_drift",
+    "vertical_stokes_velocity",
     "velocity_rows",
     "wave_matrix",
     "wave_operator",

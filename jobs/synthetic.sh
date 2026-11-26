@@ -10,8 +10,8 @@
 #SBATCH --output=logs/%x-%A_%a.out
 
 set -euo pipefail
-CONFIGS=(fourier fourier_full_band fourier_full_band_refined)
-SEEDS=5
+CONFIGS=(${CONFIGS:-fourier fourier_full_band fourier_full_band_refined})
+SEEDS=${SEEDS:-5}
 CONFIG=examples/synthetic/configs/${CONFIGS[$((SLURM_ARRAY_TASK_ID / SEEDS))]}.toml
 SEED=$((SLURM_ARRAY_TASK_ID % SEEDS))
 nvidia-smi -L

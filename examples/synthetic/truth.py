@@ -11,7 +11,14 @@ from buoyestimation.prior import (
     intrinsic_frequency,
     wavenumber_spectrum,
 )
-from buoyestimation.wacuba import GRAVITY, Grid, WaveModel, interpolate, rhs
+from buoyestimation.wacuba import (
+    GRAVITY,
+    Grid,
+    WaveModel,
+    apply_dtn,
+    interpolate,
+    rhs,
+)
 
 type CoupledState = tuple[Array, Array, Array]
 
@@ -30,6 +37,7 @@ class Recording:
     steps_per_record: int
     n_records: int
     window: tuple[slice, slice] = field(default=(slice(None), slice(None)))
+    vertical_stokes: bool = False
 
 
 def sample_initial_condition(
@@ -48,29 +56,45 @@ def sample_initial_condition(
     return eta, phi
 
 
-def drift_velocity(model: WaveModel, phi: Array, points: Array) -> Array:
+def drift_velocity(
+    model: WaveModel, eta: Array, phi: Array, points: Array, vertical: bool
+) -> Array:
     kx, ky = model.grid.wavenumbers
     phi_hat = jnp.fft.fft2(phi)
+    vertical_hat = jnp.fft.fft2(apply_dtn(model.dtn, phi))
     fields = jnp.stack(
         [
             1j * kx * phi_hat + jnp.fft.fft2(model.environment.ux),
             1j * ky * phi_hat + jnp.fft.fft2(model.environment.uy),
         ]
     )
-    return jax.vmap(lambda f: interpolate(model.grid, f, points), out_axes=1)(fields)
+    shear = jnp.stack([1j * kx * vertical_hat, 1j * ky * vertical_hat])
+
+    def at(f: Array) -> Array:
+        return interpolate(model.grid, f, points)
+
+    horizontal = jax.vmap(at, out_axes=1)(fields)
+    if not vertical:
+        return horizontal
+    surface = interpolate(model.grid, jnp.fft.fft2(eta), points)
+    return horizontal + surface[:, None] * jax.vmap(at, out_axes=1)(shear)
 
 
-def coupled_rhs(model: WaveModel, state: CoupledState) -> CoupledState:
+def coupled_rhs(
+    model: WaveModel, state: CoupledState, vertical: bool
+) -> CoupledState:
     eta, phi, points = state
-    return (*rhs(model, eta, phi), drift_velocity(model, phi, points))
+    return (*rhs(model, eta, phi), drift_velocity(model, eta, phi, points, vertical))
 
 
-def coupled_rk4_step(model: WaveModel, dt: float, state: CoupledState) -> CoupledState:
+def coupled_rk4_step(
+    model: WaveModel, dt: float, state: CoupledState, vertical: bool
+) -> CoupledState:
     def shifted(slope: CoupledState, scale: float) -> CoupledState:
         moved = jax.tree.map(lambda s, d: s + scale * dt * d, state, slope)
-        return coupled_rhs(model, moved)
+        return coupled_rhs(model, moved, vertical)
 
-    k1 = coupled_rhs(model, state)
+    k1 = coupled_rhs(model, state, vertical)
     k2 = shifted(k1, 0.5)
     k3 = shifted(k2, 0.5)
     k4 = shifted(k3, 1.0)
@@ -98,7 +122,9 @@ def simulate_truth(
         new = jax.lax.fori_loop(
             0,
             recording.steps_per_record,
-            lambda _, s: coupled_rk4_step(model, recording.dt, s),
+            lambda _, s: coupled_rk4_step(
+                model, recording.dt, s, recording.vertical_stokes
+            ),
             state,
         )
         return new, observed

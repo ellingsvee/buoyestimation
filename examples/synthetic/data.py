@@ -32,6 +32,7 @@ class Smoothed:
     position_innovations: np.ndarray
     log_likelihood: float
     elapsed: float
+    log_noise: np.ndarray
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,9 @@ class Estimation:
     slice_offsets: np.ndarray
     slice_values: np.ndarray
     elapsed: float
+    log_noise: np.ndarray
+    log_noise_se: np.ndarray
+    channel_information: np.ndarray
 
     @property
     def log_marginal(self) -> float:

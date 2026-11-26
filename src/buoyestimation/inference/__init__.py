@@ -41,7 +41,10 @@ from buoyestimation.inference.problem import (
     Noise,
     Problem,
     build_problem,
+    NOISE_PARAMETERS,
+    scaled_noise,
     state_space,
+    with_unresolved,
 )
 from buoyestimation.inference.reconstruction import (
     Marginals,
@@ -52,6 +55,7 @@ from buoyestimation.inference.reconstruction import (
 from buoyestimation.inference.sampling import sample
 
 __all__ = [
+    "NOISE_PARAMETERS",
     "CurrentEstimate",
     "Gaussian",
     "Innovation",
@@ -91,7 +95,9 @@ __all__ = [
     "rmse",
     "rts_smoother",
     "sample",
+    "scaled_noise",
     "state_space",
     "step_of",
     "whitened",
+    "with_unresolved",
 ]

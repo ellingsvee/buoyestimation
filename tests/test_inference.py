@@ -8,8 +8,8 @@ import pytest
 from buoyestimation.inference import (
     Measurements,
     Noise,
-    build_problem,
     adam,
+    build_problem,
     estimate_current,
     lbfgs,
     newton,
@@ -113,3 +113,15 @@ def test_optimizers_agree_with_fisher_scoring(synthetic, method, max_steps):
     assert np.all(np.abs(estimate.beta - reference.beta) < 0.25 * se)
     assert estimate.gradients.shape == estimate.iterates.shape
     assert estimate.converged
+
+
+def test_noise_factors_recover_misspecified_noise(synthetic):
+    _, problem, _ = synthetic
+    wrong = replace(
+        problem,
+        noise=Noise(4 * problem.noise.elevation, 0.25 * problem.noise.position),
+    )
+    estimate = estimate_current(wrong)
+    assert estimate.converged
+    assert np.all(np.abs(estimate.log_noise - np.log([0.25, 4.0])) < 0.15)
+    assert np.all(np.abs(estimate.beta - np.asarray(BETA)) < 0.05)

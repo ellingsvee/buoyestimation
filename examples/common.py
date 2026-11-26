@@ -24,6 +24,7 @@ class WaveConfig:
     spread: float
     depth: float
     band_limited: bool
+    vertical_stokes: bool
 
 
 @dataclass(frozen=True)

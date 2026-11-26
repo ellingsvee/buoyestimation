@@ -22,6 +22,8 @@ METRICS = (
     ("known", "heldout_coverage"),
     ("estimated", "elevation_innovation_z2"),
     ("estimated", "position_innovation_z2"),
+    ("estimated", "elevation_innovation_acf_max"),
+    ("estimated", "position_innovation_acf_max"),
     ("estimated", "heldout_rmse"),
     ("estimated", "heldout_coverage"),
     ("estimated", "field_rmse"),
@@ -47,7 +49,7 @@ def load_experiment(name: str) -> Experiment:
         seeds=tuple(int(path.parent.name.removeprefix("seed_")) for path in paths),
         values=np.array(
             [
-                [float(record[group][key]) for group, key in METRICS]
+                [float(record[group].get(key, np.nan)) for group, key in METRICS]
                 for record in records
             ]
         ).reshape(len(records), len(METRICS)),

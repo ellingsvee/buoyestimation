@@ -21,7 +21,6 @@ from buoyestimation.plotting import (
 )
 from buoyestimation.plotting.palette import BUOY_COLOR, HELDOUT_COLOR, OUTLINE
 from buoyestimation.prior import spectral_variance
-from examples.synthetic.configs import parameter_names
 from examples.synthetic.metrics import (
     LEVEL,
     autocorrelation,
@@ -228,7 +227,7 @@ def plot_optimization_parameters(results: Results, directory: Path) -> None:
 
 def plot_parameter_estimates(results: Results, directory: Path) -> None:
     estimation = results.estimation
-    names = parameter_names(results.config.current_model.order)
+    names = results.config.parameter_names
     index = np.arange(len(names))
     fig, ax = plt.subplots(figsize=(10.0, 4.5), layout="constrained")
     ax.errorbar(
@@ -253,7 +252,7 @@ def plot_parameter_z(results: Results, directory: Path) -> None:
     if not results.config.in_family:
         return
     estimation = results.estimation
-    names = parameter_names(results.config.current_model.order)
+    names = results.config.parameter_names
     z = (estimation.beta - results.true_beta) / estimation.se
     index = np.arange(z.size)
     fig, ax = plt.subplots(figsize=(10.0, 4.5), layout="constrained")
@@ -269,7 +268,7 @@ def plot_parameter_correlation(results: Results, directory: Path) -> None:
     covariance = results.estimation.covariance
     se = np.sqrt(np.diag(covariance))
     correlation = covariance / np.outer(se, se)
-    names = [slug(n) for n in parameter_names(results.config.current_model.order)]
+    names = [slug(n) for n in results.config.parameter_names]
     index = np.arange(len(names))
     fig, ax = plt.subplots(figsize=(8.0, 7.0), layout="constrained")
     mesh = ax.imshow(correlation, cmap=ERROR_CMAP, vmin=-1.0, vmax=1.0)
@@ -281,7 +280,7 @@ def plot_parameter_correlation(results: Results, directory: Path) -> None:
 
 def plot_likelihood_slices(results: Results, directory: Path) -> None:
     estimation, config = results.estimation, results.config
-    names = parameter_names(config.current_model.order)
+    names = config.parameter_names
     information = np.linalg.inv(estimation.covariance)
     rows = zip(
         config.estimation.slice_parameters,

@@ -20,6 +20,7 @@ from buoyestimation.model import (
     fourier_current,
     fourier_fields,
     fourier_wavevectors,
+    local_current,
 )
 from buoyestimation.prior import Band, WaveSpectrum
 from buoyestimation.wacuba import Grid
@@ -94,10 +95,12 @@ class TruthConfig:
 
 @dataclass(frozen=True)
 class CurrentModelConfig:
+    kind: str
     order: int
     mean_std: float
     std: float
     length_scale: float
+    gradient_std: float
 
 
 class Optimizer(Enum):
@@ -116,6 +119,7 @@ class EstimationConfig:
     slice_parameters: tuple[int, ...]
     slice_points: int
     slice_width: float
+    noise_scale: float
 
     @property
     def method(self) -> Method:
@@ -197,7 +201,8 @@ class Config:
 
     @property
     def in_family(self) -> bool:
-        return self.current.order == self.current_model.order
+        model = self.current_model
+        return model.kind == "fourier" and self.current.order == model.order
 
     @property
     def output_dir(self) -> Path:
@@ -220,9 +225,25 @@ class Config:
 
     def current_basis(self) -> CurrentModel:
         c = self.current_model
-        return fourier_current(
-            self.window.grid, c.order, c.mean_std, c.std, c.length_scale
-        )
+        grid = self.window.grid
+        match c.kind:
+            case "fourier":
+                return fourier_current(grid, c.order, c.mean_std, c.std, c.length_scale)
+            case "local":
+                center = (grid.lx / 2, grid.ly / 2)
+                return local_current(
+                    grid, center, self.sponge.width, c.mean_std, c.gradient_std
+                )
+        raise ValueError(f"unknown current model {c.kind}")
+
+    @property
+    def parameter_names(self) -> list[str]:
+        if self.current_model.kind == "local":
+            return LOCAL_NAMES
+        return parameter_names(self.current_model.order)
+
+
+LOCAL_NAMES = ["U_x", "U_y", "dU_x/dx", "dU_x/dy", "dU_y/dx", "dU_y/dy"]
 
 
 def parameter_names(order: int) -> list[str]:

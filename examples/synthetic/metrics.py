@@ -6,7 +6,6 @@ from jax.scipy.special import gammaincc
 from jax.scipy.stats import norm
 
 from buoyestimation.model import current_field
-from examples.synthetic.configs import parameter_names
 from examples.synthetic.data import Smoothed
 from examples.synthetic.results import Results
 
@@ -36,6 +35,11 @@ class WaveMetrics:
     position_innovation_z2: float
     elevation_innovation_lag1: float
     position_innovation_lag1: float
+    elevation_innovation_lag2: float
+    position_innovation_lag2: float
+    elevation_innovation_acf_max: float
+    position_innovation_acf_max: float
+    noise_factors: tuple[float, ...]
 
 
 @dataclass(frozen=True)
@@ -45,6 +49,9 @@ class Parameter:
     estimate: float
     se: float
     z: float
+    se_full_fisher: float
+    se_without_elevation: float
+    se_without_positions: float
 
 
 @dataclass(frozen=True)
@@ -64,6 +71,8 @@ class CurrentMetrics:
     likelihood_ratio_p: float
     wald: float
     wald_p: float
+    noise_factors: tuple[float, ...]
+    noise_log_se: tuple[float, ...]
     parameters: tuple[Parameter, ...]
 
 
@@ -104,6 +113,10 @@ def autocorrelation(series: np.ndarray, max_lag: int) -> np.ndarray:
             for lag in range(max_lag + 1)
         ]
     )
+
+
+def acf_max(series: np.ndarray, max_lag: int) -> float:
+    return float(np.max(np.abs(autocorrelation(series, max_lag)[1:])))
 
 
 def sponge_mask(results: Results, positions: np.ndarray) -> np.ndarray:
@@ -155,6 +168,19 @@ def wave_metrics(results: Results, smoothed: Smoothed) -> WaveMetrics:
         position_innovation_lag1=float(
             autocorrelation(smoothed.position_innovations, 1)[1]
         ),
+        elevation_innovation_lag2=float(
+            autocorrelation(smoothed.elevation_innovations, 2)[2]
+        ),
+        position_innovation_lag2=float(
+            autocorrelation(smoothed.position_innovations, 2)[2]
+        ),
+        elevation_innovation_acf_max=acf_max(
+            smoothed.elevation_innovations, config.diagnostics.max_lag
+        ),
+        position_innovation_acf_max=acf_max(
+            smoothed.position_innovations, config.diagnostics.max_lag
+        ),
+        noise_factors=tuple(float(f) for f in np.exp(smoothed.log_noise)),
     )
 
 
@@ -170,6 +196,17 @@ def current_fields(results: Results) -> tuple[np.ndarray, np.ndarray, np.ndarray
     return truth, estimate, np.sqrt(np.clip(variance, 0.0, None))
 
 
+def channel_se(results: Results) -> np.ndarray:
+    config = results.config
+    precision = np.diag(1 / np.asarray(config.current_basis().scale, np.float64) ** 2)
+    return np.stack(
+        [
+            np.sqrt(np.diag(np.linalg.inv(np.asarray(info, np.float64) + precision)))
+            for info in results.estimation.channel_information
+        ]
+    )
+
+
 def current_metrics(results: Results) -> CurrentMetrics:
     config, estimation = results.config, results.estimation
     truth, estimate, std = current_fields(results)
@@ -180,7 +217,8 @@ def current_metrics(results: Results) -> CurrentMetrics:
     information = np.linalg.inv(estimation.covariance)
     wald = float(difference @ information @ difference)
     ratio = 2 * (estimation.log_marginal - estimation.log_marginal_truth)
-    names = parameter_names(config.current_model.order)
+    names = config.parameter_names
+    channels = channel_se(results)
     return CurrentMetrics(
         optimizer=config.estimation.optimizer.value,
         converged=estimation.converged,
@@ -199,9 +237,13 @@ def current_metrics(results: Results) -> CurrentMetrics:
         likelihood_ratio_p=chi2_sf(ratio, beta.size),
         wald=wald,
         wald_p=chi2_sf(wald, beta.size),
+        noise_factors=tuple(float(f) for f in np.exp(estimation.log_noise)),
+        noise_log_se=tuple(float(s) for s in estimation.log_noise_se),
         parameters=tuple(
-            Parameter(name, float(t), float(b), float(s), float(d / s))
-            for name, t, b, s, d in zip(names, true_beta, beta, se, difference)
+            Parameter(name, float(t), float(b), float(s), float(d / s), *map(float, c))
+            for name, t, b, s, d, c in zip(
+                names, true_beta, beta, se, difference, channels.T
+            )
         ),
     )
 

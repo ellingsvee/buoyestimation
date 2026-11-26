@@ -5,6 +5,7 @@ direction = 0.0
 spread = 10.0
 depth = 30.0
 band_limited = true
+vertical_stokes = false
 
 [current]
 order = 1
@@ -45,10 +46,12 @@ sponge_attenuation = 5.0
 time_nodes = 3
 
 [current_model]
+kind = "fourier"
 order = 1
 mean_std = 0.5
 std = 0.2
 length_scale = 200.0
+gradient_std = 0.001
 
 [estimation]
 optimizer = "fisher"
@@ -58,6 +61,7 @@ learning_rate = 0.05
 slice_parameters = [0, 1, 5]
 slice_points = 9
 slice_width = 4.0
+noise_scale = 2.0
 
 [diagnostics]
 region_distance = 100.0

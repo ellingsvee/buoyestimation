@@ -66,6 +66,37 @@ def fourier_current(
     return CurrentModel(zeros, zeros, ux, uy, scale)
 
 
+def plateau(coordinate: Array, length: float, taper: float) -> Array:
+    distance = jnp.minimum(coordinate, length - coordinate)
+    ramp = jnp.clip(distance / taper, 0.0, 1.0)
+    return jnp.sin(0.5 * jnp.pi * ramp) ** 2
+
+
+def local_fields(
+    grid: Grid, center: tuple[float, float], taper: float
+) -> tuple[Array, Array]:
+    xx, yy = grid.coordinates
+    window = plateau(xx, grid.lx, taper) * plateau(yy, grid.ly, taper)
+    one, x, y = window, window * (xx - center[0]), window * (yy - center[1])
+    zero = jnp.zeros_like(one)
+    ux = jnp.stack([one, zero, x, y, zero, zero])
+    uy = jnp.stack([zero, one, zero, zero, x, y])
+    return ux, uy
+
+
+def local_current(
+    grid: Grid,
+    center: tuple[float, float],
+    taper: float,
+    mean_std: float,
+    gradient_std: float,
+) -> CurrentModel:
+    ux, uy = local_fields(grid, center, taper)
+    scale = jnp.array([mean_std] * 2 + [gradient_std] * 4)
+    zeros = jnp.zeros((grid.ny, grid.nx))
+    return CurrentModel(zeros, zeros, ux, uy, scale)
+
+
 def known_current(ux: Array, uy: Array) -> CurrentModel:
     empty = jnp.zeros((0, *ux.shape))
     return CurrentModel(ux, uy, empty, empty, jnp.zeros(0))
