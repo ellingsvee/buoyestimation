@@ -3,12 +3,15 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-import numpy as np
+import jax
 import jax.numpy as jnp
+import numpy as np
 
 from buoybayesianinference.model import Sponge
 from buoybayesianinference.prior import Band, WaveSpectrum, peak_wavenumber
 from buoybayesianinference.wacuba import Grid
+
+jax.config.update("jax_compilation_cache_dir", str(Path(__file__).parent / ".jax_cache"))
 
 
 @dataclass(frozen=True)
@@ -30,6 +33,7 @@ class ModelConfig:
     max_angle: float
     sponge_width: float
     sponge_attenuation: float
+    time_nodes: int
 
 
 def spectrum(waves: WaveConfig) -> WaveSpectrum:

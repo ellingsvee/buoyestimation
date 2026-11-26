@@ -1,11 +1,18 @@
 from dataclasses import dataclass
-from pathlib import Path
 from enum import Enum
+from pathlib import Path
 
 import jax.numpy as jnp
 import numpy as np
 from jax import Array
 
+from buoybayesianinference.inference import (
+    Method,
+    adam,
+    fisher_scoring,
+    lbfgs,
+    newton,
+)
 from buoybayesianinference.model import (
     CurrentModel,
     Sponge,
@@ -27,7 +34,6 @@ from examples.common import (
 )
 
 OUTPUT_ROOT = Path("examples/synthetic/output")
-PRECISIONS = {"float32": jnp.float32, "float64": jnp.float64}
 
 
 @dataclass(frozen=True)
@@ -54,15 +60,11 @@ class FourierCurrent:
     coefficients: tuple[float, ...]
 
     def velocity(
-        self, grid: Grid, origin: tuple[float, float], size: tuple[float, float]
+        self, grid: Grid, origin: tuple[float, float], period: tuple[float, float]
     ) -> tuple[Array, Array]:
-        ux, uy, _ = fourier_fields(grid, self.order, size, origin)
+        ux, uy, _ = fourier_fields(grid, self.order, period, origin)
         beta = jnp.asarray(self.coefficients)
         return jnp.tensordot(beta, ux, 1), jnp.tensordot(beta, uy, 1)
-
-
-class CurrentType(Enum):
-    fourier = FourierCurrent
 
 
 @dataclass(frozen=True)
@@ -70,7 +72,7 @@ class BuoyConfig:
     count: int
     heldout: int
     swarm_radius: float
-    noise_std: float
+    elevation_noise_std: float
     position_noise_std: float
 
 
@@ -97,17 +99,58 @@ class CurrentModelConfig:
     length_scale: float
 
 
+class Optimizer(Enum):
+    FISHER = "fisher"
+    NEWTON = "newton"
+    LBFGS = "lbfgs"
+    ADAM = "adam"
+
+
+@dataclass(frozen=True)
+class EstimationConfig:
+    optimizer: Optimizer
+    tolerance: float
+    max_steps: int
+    learning_rate: float
+    slice_parameters: tuple[int, ...]
+    slice_points: int
+    slice_width: float
+
+    @property
+    def method(self) -> Method:
+        match self.optimizer:
+            case Optimizer.FISHER:
+                return fisher_scoring
+            case Optimizer.NEWTON:
+                return newton
+            case Optimizer.LBFGS:
+                return lbfgs
+            case Optimizer.ADAM:
+                return adam(self.learning_rate)
+
+
+@dataclass(frozen=True)
+class DiagnosticsConfig:
+    region_distance: float
+    snapshot_time: float
+    series_buoy: int
+    series_start: float
+    series_duration: float
+    max_lag: int
+
+
 @dataclass(frozen=True)
 class Config:
     name: str
     waves: WaveConfig
     model: ModelConfig
-    current: CurrentType
+    current: FourierCurrent
     buoys: BuoyConfig
     record: RecordConfig
     truth: TruthConfig
     current_model: CurrentModelConfig
-    precision: str
+    estimation: EstimationConfig
+    diagnostics: DiagnosticsConfig
 
     @property
     def spectrum(self) -> WaveSpectrum:
@@ -152,24 +195,29 @@ class Config:
         return np.arange(self.buoys.count - self.buoys.heldout, self.buoys.count)
 
     @property
-    def dtype(self) -> type:
-        return PRECISIONS[self.precision]
+    def in_family(self) -> bool:
+        return self.current.order == self.current_model.order
 
     @property
     def output_dir(self) -> Path:
         return OUTPUT_ROOT / self.name
 
+    @property
+    def figure_dir(self) -> Path:
+        return self.output_dir / "figures"
+
+    @property
+    def animation_dir(self) -> Path:
+        return self.output_dir / "animations"
+
     def true_current(
         self, grid: Grid, origin: tuple[float, float]
     ) -> tuple[Array, Array]:
-        if self.current is None:
-            zeros = jnp.zeros((grid.ny, grid.nx))
-            return zeros, zeros
         window = self.window
         relative = (window.origin[0] - origin[0], window.origin[1] - origin[1])
         return self.current.velocity(grid, relative, (window.grid.lx, window.grid.ly))
 
-    def fourier_model(self) -> CurrentModel:
+    def current_basis(self) -> CurrentModel:
         c = self.current_model
         return fourier_current(
             self.window.grid, c.order, c.mean_std, c.std, c.length_scale
@@ -183,29 +231,42 @@ def parameter_names(order: int) -> list[str]:
     return names
 
 
-def build_current(section: dict | None) -> Vortex | FourierCurrent | None:
-    if section is None:
-        return None
-    fields = {k: v for k, v in section.items() if k != "kind"}
-    if section["kind"] == "fourier":
-        fields["coefficients"] = tuple(fields["coefficients"])
-    return CURRENTS[section["kind"]](**fields)
+def validate(config: Config) -> Config:
+    periods = config.truth.domain_points / config.model.window_points
+    if periods != int(periods):
+        raise ValueError("domain_points must be a multiple of window_points")
+    n_coefficients = len(parameter_names(config.current.order))
+    if len(config.current.coefficients) != n_coefficients:
+        raise ValueError(f"current needs {n_coefficients} coefficients")
+    if config.record.interval / config.truth.dt != round(
+        config.record.interval / config.truth.dt
+    ):
+        raise ValueError("record interval must be a multiple of the truth dt")
+    return config
 
 
 def load_config() -> Config:
     path, raw = read_config()
-    return Config(
-        name=path.stem,
-        waves=WaveConfig(**raw["waves"]),
-        model=ModelConfig(**raw["model"]),
-        current=build_current(raw.get("current")),
-        buoys=BuoyConfig(**raw["buoys"]),
-        record=RecordConfig(**raw["record"]),
-        truth=TruthConfig(**raw["truth"]),
-        current_model=CurrentModelConfig(**raw["current_model"]),
-        precision=raw["inference"]["precision"],
+    estimation = raw["estimation"]
+    return validate(
+        Config(
+            name=path.stem,
+            waves=WaveConfig(**raw["waves"]),
+            model=ModelConfig(**raw["model"]),
+            current=FourierCurrent(
+                raw["current"]["order"], tuple(raw["current"]["coefficients"])
+            ),
+            buoys=BuoyConfig(**raw["buoys"]),
+            record=RecordConfig(**raw["record"]),
+            truth=TruthConfig(**raw["truth"]),
+            current_model=CurrentModelConfig(**raw["current_model"]),
+            estimation=EstimationConfig(
+                **estimation
+                | dict(
+                    optimizer=Optimizer(estimation["optimizer"]),
+                    slice_parameters=tuple(estimation["slice_parameters"]),
+                )
+            ),
+            diagnostics=DiagnosticsConfig(**raw["diagnostics"]),
+        )
     )
-
-
-def load_data(config: Config) -> dict[str, np.ndarray]:
-    return dict(np.load(config.output_dir / "data.npz"))
