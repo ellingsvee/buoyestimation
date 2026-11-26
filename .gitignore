@@ -11,5 +11,9 @@ wheels/
 
 # Experiment outputs
 examples/*/output/
+examples/.jax_cache/
 *.pdf
 *.gif
+
+# Folders that are used for development
+latex

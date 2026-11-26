@@ -86,7 +86,7 @@ def generator(dynamics: Dynamics, beta: Array) -> Array:
 
 def discretize(drift: Array, diffusion: Array, dt: float) -> tuple[Array, Array]:
     dim = drift.shape[0]
-    block = jnp.block([[drift, diffusion], [jnp.zeros((dim, dim)), -drift.T]])
+    block = jnp.block([[drift, diffusion], [jnp.zeros_like(drift), -drift.T]])
     exponential = expm(dt * block)
     step = exponential[:dim, :dim]
     noise = exponential[:dim, dim:] @ step.T

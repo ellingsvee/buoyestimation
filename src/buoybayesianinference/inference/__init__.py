@@ -32,6 +32,7 @@ from buoybayesianinference.inference.optimization import (
     Trace,
     hessian,
     minimize,
+    predicted_improvement,
     preconditioned,
     step_of,
 )
@@ -85,6 +86,7 @@ __all__ = [
     "observed_information",
     "preconditioned",
     "predict",
+    "predicted_improvement",
     "reconstruct",
     "rmse",
     "rts_smoother",

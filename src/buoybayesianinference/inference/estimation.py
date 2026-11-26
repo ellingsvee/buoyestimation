@@ -28,7 +28,8 @@ class CurrentEstimate:
     covariance: np.ndarray
     iterates: np.ndarray
     log_marginals: np.ndarray
-    gradient_norms: np.ndarray
+    gradients: np.ndarray
+    improvements: np.ndarray
     converged: bool
 
 
@@ -97,7 +98,7 @@ def estimate_current(
     method: Method = fisher_scoring,
     scale: Array | None = None,
     start: Array | None = None,
-    tolerance: float = 1e-3,
+    tolerance: float = 1e-2,
     max_steps: int = 50,
 ) -> CurrentEstimate:
     size = problem.n_coefficients
@@ -119,6 +120,7 @@ def estimate_current(
         covariance=np.linalg.inv(information),
         iterates=np.asarray(scale) * np.stack(trace.iterates),
         log_marginals=-np.array(trace.values),
-        gradient_norms=np.array(trace.gradient_norms),
+        gradients=-np.stack(trace.gradients) / np.asarray(scale),
+        improvements=np.array(trace.improvements),
         converged=trace.converged and positive,
     )

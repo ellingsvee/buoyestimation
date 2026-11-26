@@ -82,8 +82,8 @@ def build_problem(
 ) -> Problem:
     positions = measurements.positions
     return Problem(
-        dynamics=dynamics,
-        track=build_track(modes, current, positions, quadrature, drift),
+        dynamics=float32(dynamics),
+        track=float32(build_track(modes, current, positions, quadrature, drift)),
         elevation_rows=elevation_operator(modes, positions),
         measurements=measurements,
         noise=noise,
@@ -137,6 +137,7 @@ def record_measurement(problem: Problem, k: Array) -> Measurement:
 
 
 def state_space(problem: Problem, beta: Array) -> StateSpace:
+    beta = beta.astype(jnp.float32)
     moments = wave_step_moments(problem.track, problem.dynamics, beta)
     moments, steps = float32((moments, increments(problem.track, moments, beta)))
 

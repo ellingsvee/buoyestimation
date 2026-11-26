@@ -100,11 +100,14 @@ def animate_field(
     label: str,
     positions: np.ndarray | None = None,
     heldout: np.ndarray | None = None,
+    overlay: Callable[[Axes], None] | None = None,
     fps: int = 10,
 ) -> Path:
     with plt.rc_context(ANIMATION_STYLE):
         fig, ax = field_axes(np.asarray(x), np.asarray(y))
         mesh = draw_field(ax, x, y, frames[0], cmap, vmin, vmax)
+        if overlay is not None:
+            overlay(ax)
         fig.colorbar(mesh, ax=ax, label=label, shrink=0.9)
         return save_animation(
             path,
@@ -128,11 +131,14 @@ def animate_tracks(
     label: str,
     positions: np.ndarray | None = None,
     heldout: np.ndarray | None = None,
+    overlay: Callable[[Axes], None] | None = None,
     fps: int = 10,
 ) -> Path:
     with plt.rc_context(ANIMATION_STYLE):
         fig, ax = field_axes(np.asarray(x), np.asarray(y))
         fig.colorbar(background(ax), ax=ax, label=label, shrink=0.9)
+        if overlay is not None:
+            overlay(ax)
         ax.set_xlim(x[0], x[-1])
         ax.set_ylim(y[0], y[-1])
         return save_animation(

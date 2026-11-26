@@ -54,8 +54,13 @@ def step_of(
 class Trace:
     iterates: list[Array]
     values: list[float]
-    gradient_norms: list[float]
+    gradients: list[Array]
+    improvements: list[float]
     converged: bool
+
+
+def predicted_improvement(gradient: Array, params: Array, update: Array) -> float:
+    return -float(gradient @ (update - params))
 
 
 def minimize(
@@ -65,13 +70,14 @@ def minimize(
     tolerance: float,
     max_steps: int,
 ) -> Trace:
-    iterates, values, gradient_norms = [], [], []
+    iterates, values, gradients, improvements = [], [], [], []
     for _ in range(max_steps):
         update, state, value, gradient = step(params, state)
         iterates.append(params)
         values.append(float(value))
-        gradient_norms.append(float(jnp.linalg.norm(gradient)))
-        if len(values) > 1 and abs(values[-2] - values[-1]) < tolerance:
-            return Trace(iterates, values, gradient_norms, True)
+        gradients.append(gradient)
+        improvements.append(predicted_improvement(gradient, params, update))
+        if abs(improvements[-1]) < tolerance:
+            return Trace(iterates, values, gradients, improvements, True)
         params = update
-    return Trace(iterates, values, gradient_norms, False)
+    return Trace(iterates, values, gradients, improvements, False)

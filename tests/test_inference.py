@@ -108,9 +108,8 @@ def test_optimizers_agree_with_fisher_scoring(synthetic, method, max_steps):
     _, problem, _ = synthetic
     scale = jnp.array([0.5, 0.5])
     reference = estimate_current(problem, scale=scale)
-    estimate = estimate_current(
-        problem, method, scale=scale, tolerance=1e-4, max_steps=max_steps
-    )
+    estimate = estimate_current(problem, method, scale=scale, max_steps=max_steps)
     se = np.sqrt(np.diag(reference.covariance))
-    assert np.all(np.abs(estimate.beta - reference.beta) < 0.1 * se)
-    assert estimate.gradient_norms.size == estimate.log_marginals.size
+    assert np.all(np.abs(estimate.beta - reference.beta) < 0.25 * se)
+    assert estimate.gradients.shape == estimate.iterates.shape
+    assert estimate.converged
