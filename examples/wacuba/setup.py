@@ -4,7 +4,7 @@ from pathlib import Path
 import jax.numpy as jnp
 import numpy as np
 
-from buoybayesianinference.wacuba import GRAVITY, Grid, gaussian_bump
+from buoyestimation.wacuba import GRAVITY, Grid, gaussian_bump
 
 OUTPUT_DIR = Path("examples/wacuba/output")
 

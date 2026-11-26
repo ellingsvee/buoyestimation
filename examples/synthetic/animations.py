@@ -2,7 +2,7 @@ from pathlib import Path
 
 import numpy as np
 
-from buoybayesianinference.plotting import (
+from buoyestimation.plotting import (
     ENERGY_CMAP,
     ERROR_CMAP,
     STD_CMAP,

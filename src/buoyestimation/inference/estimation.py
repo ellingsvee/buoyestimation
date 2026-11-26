@@ -8,15 +8,15 @@ import numpy as np
 import optax
 from jax import Array
 
-from buoybayesianinference.inference.fisher import fisher_information
-from buoybayesianinference.inference.kalman import StateSpace, log_likelihood
-from buoybayesianinference.inference.optimization import (
+from buoyestimation.inference.fisher import fisher_information
+from buoyestimation.inference.kalman import StateSpace, log_likelihood
+from buoyestimation.inference.optimization import (
     hessian,
     minimize,
     preconditioned,
     step_of,
 )
-from buoybayesianinference.inference.problem import Problem, state_space
+from buoyestimation.inference.problem import Problem, state_space
 
 type Model = Callable[[Array], StateSpace]
 type Method = Callable[[Model], optax.GradientTransformationExtraArgs]

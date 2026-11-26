@@ -3,7 +3,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from buoybayesianinference.wacuba import (
+from buoyestimation.wacuba import (
     GRAVITY,
     Grid,
     WaveModel,

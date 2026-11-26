@@ -5,7 +5,7 @@ import numpy as np
 from jax.scipy.special import gammaincc
 from jax.scipy.stats import norm
 
-from buoybayesianinference.model import current_field
+from buoyestimation.model import current_field
 from examples.synthetic.configs import parameter_names
 from examples.synthetic.data import Smoothed
 from examples.synthetic.results import Results

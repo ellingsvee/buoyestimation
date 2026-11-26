@@ -3,7 +3,7 @@ import jax.numpy as jnp
 import pytest
 from jax.scipy.stats import multivariate_normal
 
-from buoybayesianinference.inference import (
+from buoyestimation.inference import (
     Gaussian,
     LinearGaussian,
     Measurement,

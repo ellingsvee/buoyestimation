@@ -4,7 +4,7 @@ import jax
 import jax.numpy as jnp
 from jax import Array
 
-from buoybayesianinference.wacuba import GRAVITY
+from buoyestimation.wacuba import GRAVITY
 
 WAVENUMBER_RANGE = (1e-3, 10.0)
 VARIANCE_QUADRATURE = (4000, 720)

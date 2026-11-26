@@ -1,6 +1,6 @@
 import numpy as np
 
-from buoybayesianinference.plotting import (
+from buoyestimation.plotting import (
     ENERGY_CMAP,
     METHOD_COLORS,
     WATER_CMAP,
@@ -8,7 +8,7 @@ from buoybayesianinference.plotting import (
     plot_field,
     plot_lines,
 )
-from buoybayesianinference.wacuba import GRAVITY
+from buoyestimation.wacuba import GRAVITY
 from examples.wacuba.setup import OUTPUT_DIR, RefractionCase
 
 

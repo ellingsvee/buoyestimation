@@ -2,7 +2,7 @@ import jax
 import jax.numpy as jnp
 from jax import Array
 
-from buoybayesianinference.inference.kalman import LinearGaussian, StateSpace
+from buoyestimation.inference.kalman import LinearGaussian, StateSpace
 
 
 def draw(key: Array, mean: Array, cov: Array) -> Array:

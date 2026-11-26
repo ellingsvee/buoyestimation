@@ -6,7 +6,7 @@ from matplotlib.axes import Axes
 from matplotlib.collections import QuadMesh
 from matplotlib.figure import Figure
 
-from buoybayesianinference.plotting.palette import BUOY_COLOR, HELDOUT_COLOR, OUTLINE
+from buoyestimation.plotting.palette import BUOY_COLOR, HELDOUT_COLOR, OUTLINE
 
 
 def save_figure(fig: Figure, path: Path) -> Path:

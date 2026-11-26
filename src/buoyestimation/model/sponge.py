@@ -4,9 +4,9 @@ import jax
 import jax.numpy as jnp
 from jax import Array
 
-from buoybayesianinference.model.modes import Modes
-from buoybayesianinference.prior import WaveSpectrum, group_velocity, peak_wavenumber
-from buoybayesianinference.wacuba import Grid, build_sponge
+from buoyestimation.model.modes import Modes
+from buoyestimation.prior import WaveSpectrum, group_velocity, peak_wavenumber
+from buoyestimation.wacuba import Grid, build_sponge
 
 
 @dataclass(frozen=True)

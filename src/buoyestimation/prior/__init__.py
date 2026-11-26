@@ -1,4 +1,4 @@
-from buoybayesianinference.prior.jonswap import (
+from buoyestimation.prior.jonswap import (
     WaveSpectrum,
     directional_distribution,
     frequency_spectrum,
@@ -8,7 +8,7 @@ from buoybayesianinference.prior.jonswap import (
     spectral_variance,
     wavenumber_spectrum,
 )
-from buoybayesianinference.prior.spectrum import (
+from buoyestimation.prior.spectrum import (
     VARIANCE_QUADRATURE,
     WAVENUMBER_RANGE,
     Band,

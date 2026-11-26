@@ -11,7 +11,7 @@ from examples.synthetic.truth import (
     sample_initial_condition,
     simulate_truth,
 )
-from buoybayesianinference.wacuba import (
+from buoyestimation.wacuba import (
     WaveModel,
     build_environment,
     flat_dtn,

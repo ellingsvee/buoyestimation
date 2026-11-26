@@ -6,7 +6,7 @@ import jax.numpy as jnp
 import numpy as np
 from jax import Array
 
-from buoybayesianinference.inference import (
+from buoyestimation.inference import (
     Measurements,
     Noise,
     Problem,
@@ -17,7 +17,7 @@ from buoybayesianinference.inference import (
     reconstruct,
     state_space,
 )
-from buoybayesianinference.model import (
+from buoyestimation.model import (
     CurrentModel,
     Modes,
     StochasticSponge,
@@ -33,7 +33,7 @@ from buoybayesianinference.model import (
     stochastic_sponge,
     stokes_drift,
 )
-from buoybayesianinference.model.observations import elevation_operator
+from buoyestimation.model.observations import elevation_operator
 from examples.synthetic.configs import Config, load_config
 from examples.synthetic.data import (
     Estimation,

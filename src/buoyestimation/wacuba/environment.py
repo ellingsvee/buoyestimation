@@ -4,7 +4,7 @@ import jax
 import jax.numpy as jnp
 from jax import Array
 
-from buoybayesianinference.wacuba.grid import Grid
+from buoyestimation.wacuba.grid import Grid
 
 
 @jax.tree_util.register_dataclass

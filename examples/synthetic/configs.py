@@ -6,22 +6,22 @@ import jax.numpy as jnp
 import numpy as np
 from jax import Array
 
-from buoybayesianinference.inference import (
+from buoyestimation.inference import (
     Method,
     adam,
     fisher_scoring,
     lbfgs,
     newton,
 )
-from buoybayesianinference.model import (
+from buoyestimation.model import (
     CurrentModel,
     Sponge,
     fourier_current,
     fourier_fields,
     fourier_wavevectors,
 )
-from buoybayesianinference.prior import Band, WaveSpectrum
-from buoybayesianinference.wacuba import Grid
+from buoyestimation.prior import Band, WaveSpectrum
+from buoyestimation.wacuba import Grid
 from examples.common import (
     ModelConfig,
     WaveConfig,

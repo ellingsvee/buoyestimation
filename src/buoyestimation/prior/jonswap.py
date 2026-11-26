@@ -5,7 +5,7 @@ import jax.numpy as jnp
 from jax import Array
 from jax.scipy.special import gammaln
 
-from buoybayesianinference.prior.spectrum import (
+from buoyestimation.prior.spectrum import (
     VARIANCE_QUADRATURE,
     WAVENUMBER_RANGE,
     Band,

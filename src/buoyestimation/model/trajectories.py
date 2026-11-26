@@ -7,10 +7,10 @@ import numpy as np
 from jax import Array
 from jax.scipy.linalg import expm
 
-from buoybayesianinference.model.current import CurrentModel
-from buoybayesianinference.model.dynamics import Dynamics, discretize, generator
-from buoybayesianinference.model.modes import Modes, velocity_rows
-from buoybayesianinference.prior import (
+from buoyestimation.model.current import CurrentModel
+from buoyestimation.model.dynamics import Dynamics, discretize, generator
+from buoyestimation.model.modes import Modes, velocity_rows
+from buoyestimation.prior import (
     VARIANCE_QUADRATURE,
     Band,
     WaveSpectrum,
@@ -18,7 +18,7 @@ from buoybayesianinference.prior import (
     intrinsic_frequency,
     polar_quadrature,
 )
-from buoybayesianinference.wacuba import GRAVITY, Grid, interpolate
+from buoyestimation.wacuba import GRAVITY, Grid, interpolate
 
 
 @jax.tree_util.register_dataclass

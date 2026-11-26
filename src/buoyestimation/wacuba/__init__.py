@@ -1,5 +1,5 @@
-from buoybayesianinference.wacuba.dtn import DtN, apply_dtn, flat_dtn, precompute_dtn
-from buoybayesianinference.wacuba.environment import (
+from buoyestimation.wacuba.dtn import DtN, apply_dtn, flat_dtn, precompute_dtn
+from buoyestimation.wacuba.environment import (
     Environment,
     build_environment,
     gaussian_bump,
@@ -7,8 +7,8 @@ from buoybayesianinference.wacuba.environment import (
     spectral_divergence,
     spectral_gradient,
 )
-from buoybayesianinference.wacuba.grid import Grid, build_sponge, interpolate
-from buoybayesianinference.wacuba.solver import (
+from buoyestimation.wacuba.grid import Grid, build_sponge, interpolate
+from buoyestimation.wacuba.solver import (
     GRAVITY,
     WaveModel,
     energy_density,

@@ -6,10 +6,10 @@ import jax.numpy as jnp
 from jax import Array
 from jax.scipy.linalg import expm
 
-from buoybayesianinference.model.current import CurrentModel
-from buoybayesianinference.model.modes import Modes, project, synthesize
-from buoybayesianinference.model.sponge import StochasticSponge
-from buoybayesianinference.wacuba import (
+from buoyestimation.model.current import CurrentModel
+from buoyestimation.model.modes import Modes, project, synthesize
+from buoyestimation.model.sponge import StochasticSponge
+from buoyestimation.wacuba import (
     DtN,
     WaveModel,
     build_environment,

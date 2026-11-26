@@ -16,14 +16,14 @@ import jax.numpy as jnp
 import numpy as np
 from jax import Array
 
-from buoybayesianinference.prior import (
+from buoyestimation.prior import (
     Band,
     WaveSpectrum,
     in_band,
     intrinsic_frequency,
     wavenumber_spectrum,
 )
-from buoybayesianinference.wacuba import GRAVITY, Grid
+from buoyestimation.wacuba import GRAVITY, Grid
 
 
 @jax.tree_util.register_dataclass

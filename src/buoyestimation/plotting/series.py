@@ -3,7 +3,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from buoybayesianinference.plotting.fields import save_figure
+from buoyestimation.plotting.fields import save_figure
 
 
 def plot_lines(

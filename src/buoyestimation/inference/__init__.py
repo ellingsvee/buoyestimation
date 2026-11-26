@@ -1,4 +1,4 @@
-from buoybayesianinference.inference.estimation import (
+from buoyestimation.inference.estimation import (
     CurrentEstimate,
     Method,
     Model,
@@ -13,8 +13,8 @@ from buoybayesianinference.inference.estimation import (
     observed_information,
     whitened,
 )
-from buoybayesianinference.inference.fisher import fisher_information
-from buoybayesianinference.inference.kalman import (
+from buoyestimation.inference.fisher import fisher_information
+from buoyestimation.inference.kalman import (
     Gaussian,
     Innovation,
     LinearGaussian,
@@ -27,8 +27,8 @@ from buoybayesianinference.inference.kalman import (
     predict,
     rts_smoother,
 )
-from buoybayesianinference.inference.metrics import rmse
-from buoybayesianinference.inference.optimization import (
+from buoyestimation.inference.metrics import rmse
+from buoyestimation.inference.optimization import (
     Trace,
     hessian,
     minimize,
@@ -36,20 +36,20 @@ from buoybayesianinference.inference.optimization import (
     preconditioned,
     step_of,
 )
-from buoybayesianinference.inference.problem import (
+from buoyestimation.inference.problem import (
     Measurements,
     Noise,
     Problem,
     build_problem,
     state_space,
 )
-from buoybayesianinference.inference.reconstruction import (
+from buoyestimation.inference.reconstruction import (
     Marginals,
     Reconstruction,
     marginals,
     reconstruct,
 )
-from buoybayesianinference.inference.sampling import sample
+from buoyestimation.inference.sampling import sample
 
 __all__ = [
     "CurrentEstimate",

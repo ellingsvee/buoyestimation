@@ -8,7 +8,7 @@ from matplotlib.axes import Axes
 from matplotlib.collections import QuadMesh
 from matplotlib.patches import Rectangle
 
-from buoybayesianinference.plotting import (
+from buoyestimation.plotting import (
     ERROR_CMAP,
     METHOD_COLORS,
     SPEED_CMAP,
@@ -19,8 +19,8 @@ from buoybayesianinference.plotting import (
     plot_lines,
     save_figure,
 )
-from buoybayesianinference.plotting.palette import BUOY_COLOR, HELDOUT_COLOR, OUTLINE
-from buoybayesianinference.prior import spectral_variance
+from buoyestimation.plotting.palette import BUOY_COLOR, HELDOUT_COLOR, OUTLINE
+from buoyestimation.prior import spectral_variance
 from examples.synthetic.configs import parameter_names
 from examples.synthetic.metrics import (
     LEVEL,

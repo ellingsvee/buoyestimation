@@ -1,6 +1,6 @@
-from buoybayesianinference.plotting.animation import animate_field, animate_tracks
-from buoybayesianinference.plotting.fields import plot_field, save_figure
-from buoybayesianinference.plotting.palette import (
+from buoyestimation.plotting.animation import animate_field, animate_tracks
+from buoyestimation.plotting.fields import plot_field, save_figure
+from buoyestimation.plotting.palette import (
     ENERGY_CMAP,
     ERROR_CMAP,
     METHOD_COLORS,
@@ -9,7 +9,7 @@ from buoybayesianinference.plotting.palette import (
     TRACE_STYLE,
     WATER_CMAP,
 )
-from buoybayesianinference.plotting.series import plot_lines
+from buoyestimation.plotting.series import plot_lines
 
 __all__ = [
     "ENERGY_CMAP",

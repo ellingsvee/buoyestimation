@@ -5,7 +5,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from buoybayesianinference.inference import (
+from buoyestimation.inference import (
     Measurements,
     Noise,
     build_problem,
@@ -18,7 +18,7 @@ from buoybayesianinference.inference import (
     sample,
     state_space,
 )
-from buoybayesianinference.model import (
+from buoyestimation.model import (
     Sponge,
     band_modes,
     build_dynamics,
@@ -29,8 +29,8 @@ from buoybayesianinference.model import (
     stochastic_sponge,
     stokes_drift,
 )
-from buoybayesianinference.prior import Band, WaveSpectrum
-from buoybayesianinference.wacuba import Grid
+from buoyestimation.prior import Band, WaveSpectrum
+from buoyestimation.wacuba import Grid
 
 SPECTRUM = WaveSpectrum(hs=1.5, tp=8.0, theta0=0.0, spread=10.0, depth=30.0)
 GRID = Grid(500.0, 500.0, 80, 80)

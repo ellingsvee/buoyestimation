@@ -5,13 +5,13 @@ import jax.numpy as jnp
 from jax import Array
 from jax.scipy.linalg import block_diag
 
-from buoybayesianinference.inference.kalman import (
+from buoyestimation.inference.kalman import (
     Gaussian,
     LinearGaussian,
     Measurement,
     StateSpace,
 )
-from buoybayesianinference.model import (
+from buoyestimation.model import (
     CurrentModel,
     Dynamics,
     Modes,
@@ -23,7 +23,7 @@ from buoybayesianinference.model import (
     joint_step,
     wave_step_moments,
 )
-from buoybayesianinference.model.observations import elevation_operator
+from buoyestimation.model.observations import elevation_operator
 
 
 @jax.tree_util.register_dataclass

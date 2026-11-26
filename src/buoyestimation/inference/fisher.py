@@ -4,7 +4,7 @@ import jax
 import jax.numpy as jnp
 from jax import Array
 
-from buoybayesianinference.inference.kalman import Innovation, StateSpace, innovations
+from buoyestimation.inference.kalman import Innovation, StateSpace, innovations
 
 
 def innovation_information(innovation: Innovation, tangent: Innovation) -> Array:

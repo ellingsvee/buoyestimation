@@ -4,8 +4,8 @@ import jax
 import jax.numpy as jnp
 from jax import Array
 
-from buoybayesianinference.inference.kalman import Gaussian, rts_smoother
-from buoybayesianinference.inference.problem import Problem, state_space
+from buoyestimation.inference.kalman import Gaussian, rts_smoother
+from buoyestimation.inference.problem import Problem, state_space
 
 
 @jax.tree_util.register_dataclass

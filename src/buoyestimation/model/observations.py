@@ -1,7 +1,7 @@
 import jax
 from jax import Array
 
-from buoybayesianinference.model.modes import Modes, elevation_rows
+from buoyestimation.model.modes import Modes, elevation_rows
 
 
 # @jax.tree_util.register_dataclass

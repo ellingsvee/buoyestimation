@@ -3,7 +3,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from buoybayesianinference.model import (
+from buoyestimation.model import (
     Sponge,
     absorption_matrix,
     band_modes,
@@ -15,13 +15,13 @@ from buoybayesianinference.model import (
     synthesize,
     wave_operator,
 )
-from buoybayesianinference.prior import (
+from buoyestimation.prior import (
     Band,
     WaveSpectrum,
     group_velocity,
     peak_wavenumber,
 )
-from buoybayesianinference.wacuba import (
+from buoyestimation.wacuba import (
     Grid,
     WaveModel,
     build_environment,

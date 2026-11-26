@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from jax.scipy.linalg import expm
 
-from buoybayesianinference.model import (
+from buoyestimation.model import (
     Sponge,
     band_modes,
     build_dynamics,
@@ -18,8 +18,8 @@ from buoybayesianinference.model import (
     transition,
     wave_operator,
 )
-from buoybayesianinference.prior import Band, WaveSpectrum
-from buoybayesianinference.wacuba import Grid, flat_dtn
+from buoyestimation.prior import Band, WaveSpectrum
+from buoyestimation.wacuba import Grid, flat_dtn
 
 SPECTRUM = WaveSpectrum(hs=1.5, tp=8.0, theta0=0.0, spread=10.0, depth=30.0)
 GRID = Grid(500.0, 500.0, 80, 80)

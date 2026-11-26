@@ -3,7 +3,7 @@ import time
 import jax
 import numpy as np
 
-from buoybayesianinference.wacuba import (
+from buoyestimation.wacuba import (
     WaveModel,
     build_environment,
     build_sponge,

@@ -8,8 +8,8 @@ from matplotlib.axes import Axes
 from matplotlib.cm import ScalarMappable
 from matplotlib.figure import Figure
 
-from buoybayesianinference.plotting.fields import draw_field, field_axes
-from buoybayesianinference.plotting.palette import (
+from buoyestimation.plotting.fields import draw_field, field_axes
+from buoyestimation.plotting.palette import (
     BUOY_COLOR,
     HELDOUT_COLOR,
     OUTLINE,

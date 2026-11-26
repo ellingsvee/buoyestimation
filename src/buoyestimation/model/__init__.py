@@ -1,4 +1,4 @@
-from buoybayesianinference.model.current import (
+from buoyestimation.model.current import (
     CurrentModel,
     current_field,
     fourier_current,
@@ -6,7 +6,7 @@ from buoybayesianinference.model.current import (
     fourier_wavevectors,
     known_current,
 )
-from buoybayesianinference.model.dynamics import (
+from buoyestimation.model.dynamics import (
     Dynamics,
     build_dynamics,
     discretize,
@@ -16,7 +16,7 @@ from buoybayesianinference.model.dynamics import (
     wave_matrix,
     wave_operator,
 )
-from buoybayesianinference.model.modes import (
+from buoyestimation.model.modes import (
     Modes,
     amplitudes,
     band_modes,
@@ -25,7 +25,7 @@ from buoybayesianinference.model.modes import (
     synthesize,
     velocity_rows,
 )
-from buoybayesianinference.model.sponge import (
+from buoyestimation.model.sponge import (
     Sponge,
     StochasticSponge,
     absorption_matrix,
@@ -34,7 +34,7 @@ from buoybayesianinference.model.sponge import (
     stochastic_sponge,
 )
 
-from buoybayesianinference.model.trajectories import (
+from buoyestimation.model.trajectories import (
     Increments,
     StepMoments,
     TimeQuadrature,

@@ -4,9 +4,9 @@ import jax
 from jax import Array
 import jax.numpy as jnp
 
-from buoybayesianinference.wacuba.dtn import DtN, apply_dtn
-from buoybayesianinference.wacuba.environment import Environment, spectral_gradient
-from buoybayesianinference.wacuba.grid import Grid
+from buoyestimation.wacuba.dtn import DtN, apply_dtn
+from buoyestimation.wacuba.environment import Environment, spectral_gradient
+from buoyestimation.wacuba.grid import Grid
 
 GRAVITY = 9.81
 
