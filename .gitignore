@@ -17,3 +17,6 @@ examples/.jax_cache/
 
 # Folders that are used for development
 latex
+
+# Slurm logs
+logs/

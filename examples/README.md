@@ -23,3 +23,10 @@ uv run python -m examples.synthetic.animations --config examples/synthetic/confi
 ```
 
 Set `estimation.optimizer` to `fisher` (default), `newton`, `lbfgs` or `adam`.
+
+`--seed N` overrides `truth.seed`; outputs go to `examples/synthetic/output/<config>/seed_<N>/`. To run several configs and seeds on IDUN and compare them:
+
+```bash
+sbatch jobs/synthetic.sh
+uv run python -m examples.synthetic.summarize fourier fourier_full_band fourier_full_band_refined
+```

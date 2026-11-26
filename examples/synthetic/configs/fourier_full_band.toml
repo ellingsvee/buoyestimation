@@ -1,0 +1,68 @@
+[waves]
+hs = 1.5
+tp = 8.0
+direction = 0.0
+spread = 10.0
+depth = 30.0
+band_limited = false
+
+[current]
+order = 1
+coefficients = [
+  0.2, 0.05,
+  0.08, 0.0, 0.0, -0.05,
+  0.0, 0.04, 0.0, 0.0,
+  0.0, 0.1, 0.06, 0.0,
+  0.0, 0.0, 0.0, 0.04,
+]
+
+[buoys]
+count = 20
+heldout = 4
+swarm_radius = 125.0
+elevation_noise_std = 0.05
+position_noise_std = 0.02
+
+[record]
+steps = 300
+interval = 1.0
+
+[truth]
+domain_points = 864
+refinement = 1
+dt = 0.1
+spinup = 100.0
+seed = 0
+
+[model]
+window_points = 144
+dx = 6.25
+k_min = 0.4
+k_max = 2.5
+max_angle = 75.0
+sponge_width = 1.5
+sponge_attenuation = 5.0
+time_nodes = 3
+
+[current_model]
+order = 1
+mean_std = 0.5
+std = 0.2
+length_scale = 200.0
+
+[estimation]
+optimizer = "fisher"
+tolerance = 1e-2
+max_steps = 50
+learning_rate = 0.05
+slice_parameters = [0, 1, 5]
+slice_points = 9
+slice_width = 4.0
+
+[diagnostics]
+region_distance = 100.0
+snapshot_time = 150.0
+series_buoy = 0
+series_start = 120.0
+series_duration = 60.0
+max_lag = 30

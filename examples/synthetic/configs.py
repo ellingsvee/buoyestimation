@@ -1,3 +1,4 @@
+import argparse
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -200,7 +201,7 @@ class Config:
 
     @property
     def output_dir(self) -> Path:
-        return OUTPUT_ROOT / self.name
+        return OUTPUT_ROOT / self.name / f"seed_{self.truth.seed}"
 
     @property
     def figure_dir(self) -> Path:
@@ -245,6 +246,13 @@ def validate(config: Config) -> Config:
     return config
 
 
+def seed_override() -> dict[str, int]:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--seed", type=int)
+    seed = parser.parse_known_args()[0].seed
+    return {} if seed is None else dict(seed=seed)
+
+
 def load_config() -> Config:
     path, raw = read_config()
     estimation = raw["estimation"]
@@ -258,7 +266,7 @@ def load_config() -> Config:
             ),
             buoys=BuoyConfig(**raw["buoys"]),
             record=RecordConfig(**raw["record"]),
-            truth=TruthConfig(**raw["truth"]),
+            truth=TruthConfig(**raw["truth"] | seed_override()),
             current_model=CurrentModelConfig(**raw["current_model"]),
             estimation=EstimationConfig(
                 **estimation

@@ -11,7 +11,9 @@ from buoyestimation.model import Sponge
 from buoyestimation.prior import Band, WaveSpectrum, peak_wavenumber
 from buoyestimation.wacuba import Grid
 
-jax.config.update("jax_compilation_cache_dir", str(Path(__file__).parent / ".jax_cache"))
+jax.config.update(
+    "jax_compilation_cache_dir", str(Path(__file__).parent / ".jax_cache")
+)
 
 
 @dataclass(frozen=True)
