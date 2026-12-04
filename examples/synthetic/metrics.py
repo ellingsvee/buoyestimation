@@ -5,7 +5,8 @@ import numpy as np
 from jax.scipy.special import gammaincc
 from jax.scipy.stats import norm
 
-from buoyestimation.model import current_field
+from buoyestimation.model import current_field, reference_track
+from examples.synthetic.configs import Trajectory
 from examples.synthetic.data import Smoothed
 from examples.synthetic.results import Results
 
@@ -77,8 +78,17 @@ class CurrentMetrics:
 
 
 @dataclass(frozen=True)
+class TrajectoryMetrics:
+    model: str
+    stokes_drift: tuple[float, ...]
+    drift_noise: float
+    reference_track_rmse: float
+
+
+@dataclass(frozen=True)
 class Metrics:
     coverage_level: float
+    trajectory: TrajectoryMetrics
     data: DataMetrics
     known: WaveMetrics
     estimated: WaveMetrics
@@ -248,9 +258,39 @@ def current_metrics(results: Results) -> CurrentMetrics:
     )
 
 
+def smoothed_track(results: Results, positions: np.ndarray) -> np.ndarray:
+    config = results.config
+    return np.asarray(
+        reference_track(
+            jnp.asarray(positions), config.record.interval, config.track_bandwidth
+        )
+    )
+
+
+def trajectory_metrics(results: Results) -> TrajectoryMetrics:
+    config, estimation = results.config, results.estimation
+    mean = results.model == Trajectory.MEAN
+    train = config.train
+    track_rmse = rmse(
+        smoothed_track(results, results.observations.positions[:, train]),
+        smoothed_track(results, results.truth.positions[:, train]),
+    )
+    return TrajectoryMetrics(
+        model=results.model.value,
+        stokes_drift=tuple(float(d) for d in estimation.drift),
+        drift_noise=(
+            config.trajectory.drift_noise * float(np.exp(estimation.log_noise[2]))
+            if mean
+            else np.nan
+        ),
+        reference_track_rmse=track_rmse if mean else np.nan,
+    )
+
+
 def compute_metrics(results: Results) -> Metrics:
     return Metrics(
         coverage_level=LEVEL,
+        trajectory=trajectory_metrics(results),
         data=data_metrics(results),
         known=wave_metrics(results, results.known),
         estimated=wave_metrics(results, results.estimated),

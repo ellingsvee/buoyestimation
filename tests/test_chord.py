@@ -10,7 +10,7 @@ from buoyestimation.model import (
     StochasticSponge,
     band_modes,
     build_dynamics,
-    build_track,
+    build_chord_track,
     captured_fraction,
     current_field,
     encounter_frequency,
@@ -26,14 +26,12 @@ from buoyestimation.model import (
     step_moments,
     stochastic_sponge,
     stokes_drift,
-    stokes_velocity,
     transition,
     velocity_rows,
-    vertical_stokes_velocity,
     wave_operator,
     wave_step_moments,
 )
-from buoyestimation.prior import Band, WaveSpectrum, intrinsic_frequency
+from buoyestimation.prior import Band, WaveSpectrum
 from buoyestimation.wacuba import Grid, flat_dtn
 
 SPECTRUM = WaveSpectrum(hs=1.5, tp=8.0, theta0=0.0, spread=10.0, depth=30.0)
@@ -112,7 +110,7 @@ def test_step_moments_are_the_continuous_covariances():
 
 def test_step_moments_reproduce_the_wave_transition(fourier, modes, positions):
     current, dynamics, beta = fourier
-    track = build_track(modes, current, positions, gauss_legendre(2, DT), jnp.zeros(2))
+    track = build_chord_track(modes, current, positions, gauss_legendre(2, DT), jnp.zeros(2))
     moments = wave_step_moments(track, dynamics, beta)
     step, noise = transition(dynamics, beta)
     assert jnp.allclose(moments.step, step, atol=1e-12)
@@ -137,7 +135,7 @@ def test_quadrature_converges_within_its_bound(fourier, modes, positions):
     def at(n_nodes: int):
         quadrature = gauss_legendre(n_nodes, DT)
         drift = stokes_drift(modes, BAND, SPECTRUM, quadrature)
-        track = build_track(modes, current, positions, quadrature, drift)
+        track = build_chord_track(modes, current, positions, quadrature, drift)
         return increments(track, wave_step_moments(track, dynamics, beta), beta)
 
     reference = at(8)
@@ -157,7 +155,7 @@ def test_quadrature_converges_within_its_bound(fourier, modes, positions):
 
 def test_joint_step_is_a_covariance(fourier, modes, positions):
     current, dynamics, beta = fourier
-    track = build_track(modes, current, positions, gauss_legendre(2, DT), jnp.zeros(2))
+    track = build_chord_track(modes, current, positions, gauss_legendre(2, DT), jnp.zeros(2))
     moments = wave_step_moments(track, dynamics, beta)
     _, covariance, _ = joint_step(moments, increments(track, moments, beta), 3)
     assert jnp.max(jnp.abs(covariance - covariance.T)) < 1e-14
@@ -167,8 +165,8 @@ def test_joint_step_is_a_covariance(fourier, modes, positions):
 def test_current_offset_is_affine_in_beta(fourier, modes, positions):
     current, dynamics, beta = fourier
     quadrature = gauss_legendre(3, DT)
-    track = build_track(modes, current, positions, quadrature, jnp.zeros(2))
-    direct = build_track(
+    track = build_chord_track(modes, current, positions, quadrature, jnp.zeros(2))
+    direct = build_chord_track(
         modes,
         known_current(*current_field(current, beta)),
         positions,
@@ -235,7 +233,7 @@ def test_drift_correction_matches_exact_drifters(modes):
         errors = []
         for seed in range(4):
             xs, tracks = simulate(jax.random.key(seed))
-            track = build_track(
+            track = build_chord_track(
                 modes, known_current(zeros, zeros), tracks, quadrature, drift
             )
             moments = wave_step_moments(track, dynamics, jnp.zeros(0))
@@ -250,16 +248,3 @@ def test_drift_correction_matches_exact_drifters(modes):
     corrected = drift_error(expected)
     assert uncorrected == pytest.approx(float(expected[0]), rel=0.2)
     assert abs(corrected) < 0.15 * float(expected[0])
-
-
-def test_surface_stokes_drift_is_the_classical_formula():
-    k = jnp.linspace(0.01, 0.5, 50)
-    kx, ky = k * 0.8, k * 0.6
-    sigma = intrinsic_frequency(k, SPECTRUM.depth)
-    variance = jnp.full_like(k, 0.5)
-    total = stokes_velocity(kx, ky, variance, sigma) + vertical_stokes_velocity(
-        kx, ky, variance, sigma
-    )
-    kh = k * SPECTRUM.depth
-    classical = sigma * k * 2 * variance * jnp.cosh(2 * kh) / (2 * jnp.sinh(kh) ** 2)
-    assert jnp.allclose(jnp.hypot(total[:, 0], total[:, 1]), classical, rtol=1e-10)

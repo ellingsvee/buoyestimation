@@ -1,30 +1,15 @@
 from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
 
 import jax
 import jax.numpy as jnp
 from jax import Array
-from jax.scipy.linalg import block_diag
 
-from buoyestimation.inference.kalman import (
-    Gaussian,
-    LinearGaussian,
-    Measurement,
-    StateSpace,
-)
-from buoyestimation.model import (
-    CurrentModel,
-    Dynamics,
-    Modes,
-    TimeQuadrature,
-    Track,
-    Unresolved,
-    build_track,
-    components,
-    increments,
-    joint_step,
-    wave_step_moments,
-)
-from buoyestimation.model.observations import elevation_operator
+from buoyestimation.model import Dynamics, Unresolved, components
+
+if TYPE_CHECKING:
+    from buoyestimation.inference.chord import ChordBuoys
+    from buoyestimation.model import MeanTrack
 
 
 @jax.tree_util.register_dataclass
@@ -43,14 +28,14 @@ class Measurements:
 class Noise:
     elevation: Array
     position: Array
+    drift: Array | float = 0.0
 
 
 @jax.tree_util.register_dataclass
 @dataclass(frozen=True)
 class Problem:
     dynamics: Dynamics
-    track: Track
-    elevation_rows: Array
+    buoys: "ChordBuoys | MeanTrack"
     measurements: Measurements
     noise: Noise
 
@@ -62,6 +47,10 @@ class Problem:
     def n_coefficients(self) -> int:
         return self.dynamics.current_effects.shape[0]
 
+    @property
+    def wave_dim(self) -> int:
+        return self.dynamics.base.shape[0]
+
 
 def float32[T](tree: T) -> T:
     def convert(leaf: Array) -> Array:
@@ -72,38 +61,23 @@ def float32[T](tree: T) -> T:
     return jax.tree.map(convert, tree)
 
 
-def build_problem(
-    modes: Modes,
-    dynamics: Dynamics,
-    current: CurrentModel,
-    measurements: Measurements,
-    noise: Noise,
-    quadrature: TimeQuadrature,
-    drift: Array,
-) -> Problem:
-    positions = measurements.positions
-    return Problem(
-        dynamics=float32(dynamics),
-        track=float32(build_track(modes, current, positions, quadrature, drift)),
-        elevation_rows=elevation_operator(modes, positions),
-        measurements=measurements,
-        noise=noise,
-    )
-
-
 def with_unresolved(noise: Noise, waves: Unresolved) -> Noise:
-    return Noise(noise.elevation + waves.elevation, noise.position + waves.displacement)
-
-
-NOISE_PARAMETERS = 2
+    return replace(
+        noise,
+        elevation=noise.elevation + waves.elevation,
+        position=noise.position + waves.displacement,
+    )
 
 
 def scaled_noise(problem: Problem, log_factors: Array) -> Problem:
     if log_factors.size == 0:
         return problem
     factors = jnp.exp(log_factors)
+    noise = problem.noise
     noise = Noise(
-        problem.noise.elevation * factors[0], problem.noise.position * factors[1]
+        noise.elevation * factors[0],
+        noise.position * factors[1],
+        noise.drift * factors[2] if factors.size > 2 else noise.drift,
     )
     return replace(problem, noise=noise)
 
@@ -118,55 +92,3 @@ def position_noise(problem: Problem) -> Array:
 
 def stacked_positions(problem: Problem) -> Array:
     return components(problem.measurements.positions)
-
-
-def initial_belief(problem: Problem) -> Gaussian:
-    dim = problem.elevation_rows.shape[-1]
-    return Gaussian(
-        jnp.concatenate([jnp.zeros(dim), stacked_positions(problem)[0]]),
-        block_diag(jnp.eye(dim), position_noise(problem)),
-    )
-
-
-def elevation_measurement(problem: Problem) -> Measurement:
-    rows = problem.elevation_rows[0]
-    n_positions = 2 * problem.measurements.n_buoys
-    return Measurement(
-        LinearGaussian(
-            jnp.pad(rows, ((0, 0), (0, n_positions))),
-            jnp.zeros(rows.shape[0]),
-            elevation_noise(problem),
-        ),
-        problem.measurements.elevation[0],
-    )
-
-
-def record_measurement(problem: Problem, k: Array) -> Measurement:
-    rows = problem.elevation_rows[k]
-    positions = stacked_positions(problem)[k]
-    return Measurement(
-        LinearGaussian(
-            block_diag(rows, jnp.eye(positions.size)),
-            jnp.zeros(rows.shape[0] + positions.size),
-            block_diag(elevation_noise(problem), position_noise(problem)),
-        ),
-        jnp.concatenate([problem.measurements.elevation[k], positions]),
-    )
-
-
-def state_space(problem: Problem, beta: Array) -> StateSpace:
-    beta = beta.astype(jnp.float32)
-    moments = wave_step_moments(problem.track, problem.dynamics, beta)
-    moments, steps = float32((moments, increments(problem.track, moments, beta)))
-
-    def step(k: Array) -> tuple[LinearGaussian, Measurement]:
-        matrix, noise, offset = joint_step(moments, steps, k)
-        transition = LinearGaussian(matrix, offset, noise)
-        return float32((transition, record_measurement(problem, k + 1)))
-
-    return StateSpace(
-        prior=float32(initial_belief(problem)),
-        first=float32(elevation_measurement(problem)),
-        step=step,
-        n_steps=problem.n_steps,
-    )

@@ -5,7 +5,8 @@ import jax.numpy as jnp
 from jax import Array
 
 from buoyestimation.inference.kalman import Gaussian, rts_smoother
-from buoyestimation.inference.problem import Problem, state_space
+from buoyestimation.inference.problem import Problem
+from buoyestimation.inference.state_space import position_rows, state_space
 
 
 @jax.tree_util.register_dataclass
@@ -21,6 +22,7 @@ class Reconstruction:
     field: Marginals
     points: Marginals | None
     positions: Marginals
+    centers: Marginals
     log_likelihood: Array
 
 
@@ -51,12 +53,14 @@ def reconstruct(
 
     def summarize(
         state: Gaussian, k: Array
-    ) -> tuple[Marginals, Marginals | None, Marginals]:
-        wave, position = split(state, dim)
+    ) -> tuple[Marginals, Marginals | None, Marginals, Marginals]:
+        wave, center = split(state, dim)
+        position = marginals(state, position_rows(problem, k))
         return (
             marginals(wave, field_rows),
             None if point_rows is None else marginals(wave, point_rows[k]),
-            Marginals(vectors(position.mean), vectors(jnp.diagonal(position.cov))),
+            Marginals(vectors(position.mean), vectors(position.variance)),
+            Marginals(vectors(center.mean), vectors(jnp.diagonal(center.cov))),
         )
 
     summaries, log_likelihood = rts_smoother(space, summarize)

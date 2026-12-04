@@ -11,11 +11,12 @@ from buoyestimation.inference import (
     Measurements,
     Noise,
     Problem,
-    build_problem,
+    chord_problem,
     estimate_current,
     fisher_information,
     innovations,
     log_marginal,
+    mean_problem,
     reconstruct,
     scaled_noise,
     state_space,
@@ -34,13 +35,14 @@ from buoyestimation.model import (
     gauss_legendre,
     gauss_legendre_error,
     known_current,
+    mean_stokes_drift,
     sponge_profile,
     stochastic_sponge,
     stokes_drift,
     unresolved,
 )
 from buoyestimation.model.observations import elevation_operator
-from examples.synthetic.configs import Config, load_config
+from examples.synthetic.configs import Config, Trajectory, load_config
 from examples.synthetic.data import (
     Estimation,
     Observations,
@@ -55,6 +57,7 @@ from examples.synthetic.data import (
 
 @dataclass(frozen=True)
 class Setting:
+    model: Trajectory
     modes: Modes
     sponge: StochasticSponge
     quadrature: TimeQuadrature
@@ -62,25 +65,31 @@ class Setting:
     unresolved: Unresolved
 
 
-def build_setting(config: Config) -> Setting:
+def model_drift(
+    config: Config, model: Trajectory, modes: Modes, quadrature: TimeQuadrature
+) -> Array:
+    vertical = config.waves.vertical_stokes
+    match model:
+        case Trajectory.CHORD:
+            return stokes_drift(
+                modes, config.band, config.spectrum, quadrature, config.support, vertical
+            )
+        case Trajectory.MEAN:
+            return mean_stokes_drift(config.spectrum, config.support, vertical)
+
+
+def build_setting(config: Config, model: Trajectory) -> Setting:
     grid = config.window.grid
     modes = band_modes(grid, config.spectrum, config.band)
-    quadrature = gauss_legendre(config.model.time_nodes, config.record.interval)
-    drift = stokes_drift(
-        modes,
-        config.band,
-        config.spectrum,
-        quadrature,
-        config.support,
-        config.waves.vertical_stokes,
-    )
+    quadrature = gauss_legendre(config.trajectory.time_nodes, config.record.interval)
     return Setting(
+        model=model,
         modes=modes,
         sponge=stochastic_sponge(
             modes, sponge_profile(grid, config.sponge, config.spectrum)
         ),
         quadrature=quadrature,
-        drift=drift,
+        drift=model_drift(config, model, modes, quadrature),
         unresolved=unresolved(config.band, config.spectrum, config.support),
     )
 
@@ -103,19 +112,35 @@ def training_problem(
         elevation=jnp.asarray(observations.elevations[:, train]),
         positions=jnp.asarray(observations.positions[:, train]),
     )
-    noise = Noise(
-        elevation=jnp.asarray(config.buoys.elevation_noise_std**2),
-        position=config.buoys.position_noise_std**2 * jnp.eye(2),
+    noise = with_unresolved(
+        Noise(
+            elevation=jnp.asarray(config.buoys.elevation_noise_std**2),
+            position=config.buoys.position_noise_std**2 * jnp.eye(2),
+            drift=jnp.asarray(config.trajectory.drift_noise),
+        ),
+        setting.unresolved,
     )
-    return build_problem(
-        setting.modes,
-        dynamics,
-        current,
-        measurements,
-        with_unresolved(noise, setting.unresolved),
-        setting.quadrature,
-        setting.drift,
-    )
+    match setting.model:
+        case Trajectory.CHORD:
+            return chord_problem(
+                setting.modes,
+                dynamics,
+                current,
+                measurements,
+                noise,
+                setting.quadrature,
+                setting.drift,
+            )
+        case Trajectory.MEAN:
+            return mean_problem(
+                setting.modes,
+                dynamics,
+                current,
+                measurements,
+                noise,
+                config.track_bandwidth,
+                setting.drift,
+            )
 
 
 @jax.jit
@@ -155,6 +180,8 @@ def smooth(
         heldout_variance=np.asarray(result.points.variance) + unresolved_variance,
         position_mean=np.asarray(result.positions.mean),
         position_variance=np.asarray(result.positions.variance),
+        center_mean=np.asarray(result.centers.mean),
+        center_variance=np.asarray(result.centers.variance),
         elevation_innovations=z[:, :n_train],
         position_innovations=as_vectors(z[:, n_train:], n_train),
         log_likelihood=float(result.log_likelihood),
@@ -213,7 +240,9 @@ def likelihood_slices(
     return offsets, values
 
 
-def estimate(config: Config, problem: Problem, current: CurrentModel) -> Estimation:
+def estimate(
+    config: Config, setting: Setting, problem: Problem, current: CurrentModel
+) -> Estimation:
     estimation = config.estimation
     start = time.perf_counter()
     result = estimate_current(
@@ -250,6 +279,7 @@ def estimate(config: Config, problem: Problem, current: CurrentModel) -> Estimat
         log_noise=result.log_noise,
         log_noise_se=result.log_noise_se,
         channel_information=channel_information(problem, jnp.asarray(result.beta)),
+        drift=np.asarray(setting.drift),
     )
 
 
@@ -267,23 +297,24 @@ def report_unresolved(config: Config, setting: Setting) -> None:
 
 
 def report_quadrature(config: Config, setting: Setting, positions: np.ndarray) -> None:
+    if setting.model != Trajectory.CHORD:
+        return
     frequency = encounter_frequency(setting.modes, positions, config.record.interval)
     bound = gauss_legendre_error(
-        config.model.time_nodes, frequency * config.record.interval
+        config.trajectory.time_nodes, frequency * config.record.interval
     )
-    print(f"{config.model.time_nodes} time nodes, quadrature error bound {bound:.1e}")
+    print(f"{config.trajectory.time_nodes} time nodes, quadrature error bound {bound:.1e}")
 
 
-def main() -> None:
-    config = load_config()
-    output = config.output_dir
-    observations = load(Observations, observations_path(output))
-    setting = build_setting(config)
-    print(f"{config.name}: {setting.modes.dim} wave states")
+def fit_model(
+    config: Config, model: Trajectory, observations: Observations, truth: Truth
+) -> None:
+    output = config.model_dir(model)
+    setting = build_setting(config, model)
+    print(f"{config.name} [{model.value}]: {setting.modes.dim} wave states")
     report_unresolved(config, setting)
     report_quadrature(config, setting, observations.positions[:, config.train])
 
-    truth = load(Truth, truth_path(output))
     oracle = known_current(jnp.asarray(truth.ux), jnp.asarray(truth.uy))
     problem = training_problem(config, setting, oracle, observations)
     log_noise = known_noise(config, problem)
@@ -295,7 +326,7 @@ def main() -> None:
 
     basis = config.current_basis()
     problem = training_problem(config, setting, basis, observations)
-    estimation = estimate(config, problem, basis)
+    estimation = estimate(config, setting, problem, basis)
     save(estimation, output / "estimation.npz")
     print(
         f"{config.estimation.optimizer.value}: {estimation.log_marginals.size} steps "
@@ -313,6 +344,14 @@ def main() -> None:
     )
     save(estimated, output / "estimated.npz")
     print(f"estimated current: smoothed in {estimated.elapsed:.1f} s")
+
+
+def main() -> None:
+    config = load_config()
+    observations = load(Observations, observations_path(config.output_dir))
+    truth = load(Truth, truth_path(config.output_dir))
+    for model in config.trajectory.models:
+        fit_model(config, model, observations, truth)
 
 
 if __name__ == "__main__":

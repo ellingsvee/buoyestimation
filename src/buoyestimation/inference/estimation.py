@@ -16,12 +16,8 @@ from buoyestimation.inference.optimization import (
     preconditioned,
     step_of,
 )
-from buoyestimation.inference.problem import (
-    NOISE_PARAMETERS,
-    Problem,
-    scaled_noise,
-    state_space,
-)
+from buoyestimation.inference.problem import Problem, scaled_noise
+from buoyestimation.inference.state_space import noise_parameters, state_space
 
 type Model = Callable[[Array], StateSpace]
 type Method = Callable[[Model], optax.GradientTransformationExtraArgs]
@@ -193,5 +189,5 @@ def estimate_current(
     )
     if n_beta > 0:
         start = fit(beta_scale, start).beta
-    noise = jnp.full(NOISE_PARAMETERS, noise_scale)
+    noise = jnp.full(noise_parameters(problem), noise_scale)
     return fit(jnp.concatenate([beta_scale, noise]), start)

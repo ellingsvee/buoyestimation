@@ -1,4 +1,3 @@
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from math import factorial
 
@@ -8,18 +7,15 @@ import numpy as np
 from jax import Array
 from jax.scipy.linalg import expm
 
-from buoyestimation.model.current import CurrentModel
+from buoyestimation.model.current import CurrentModel, components, current_at
 from buoyestimation.model.dynamics import Dynamics, discretize, generator
 from buoyestimation.model.modes import Modes, velocity_rows
-from buoyestimation.prior import (
-    VARIANCE_QUADRATURE,
-    Band,
-    WaveSpectrum,
-    in_band,
-    intrinsic_frequency,
-    polar_quadrature,
+from buoyestimation.model.stokes import (
+    stokes_velocity,
+    unresolved_drift,
+    vertical_drift,
 )
-from buoyestimation.wacuba import GRAVITY, Grid, interpolate
+from buoyestimation.prior import Band, WaveSpectrum
 
 
 @jax.tree_util.register_dataclass
@@ -36,7 +32,7 @@ class TimeQuadrature:
 
 @jax.tree_util.register_dataclass
 @dataclass(frozen=True)
-class Track:
+class ChordTrack:
     quadrature: TimeQuadrature
     positions: Array
     velocity: Array
@@ -93,31 +89,10 @@ def encounter_frequency(modes: Modes, positions: Array, dt: float) -> float:
     return float(np.max(np.asarray(modes.sigma)) + np.max(k) * np.max(chords) / dt)
 
 
-def components(vectors: Array) -> Array:
-    return jnp.concatenate([vectors[..., 0], vectors[..., 1]], axis=-1)
-
-
 def chord_points(positions: Array, quadrature: TimeQuadrature) -> Array:
     start, end = positions[:-1], positions[1:]
     fraction = (quadrature.nodes / quadrature.dt)[None, :, None, None]
     return start[:, None] + fraction * (end - start)[:, None]
-
-
-def current_at(grid: Grid, ux: Array, uy: Array, points: Array) -> Array:
-    flat = points.reshape(-1, 2)
-    values = jnp.stack(
-        [
-            interpolate(grid, jnp.fft.fft2(ux), flat),
-            interpolate(grid, jnp.fft.fft2(uy), flat),
-        ],
-        axis=-1,
-    )
-    return values.reshape(points.shape)
-
-
-def stokes_velocity(kx: Array, ky: Array, variance: Array, sigma: Array) -> Array:
-    speed = GRAVITY * jnp.hypot(kx, ky) / sigma
-    return (variance * speed**2 / sigma)[:, None] * jnp.stack([kx, ky], axis=-1)
 
 
 def captured_fraction(sigma: Array, quadrature: TimeQuadrature) -> Array:
@@ -134,36 +109,6 @@ def resolved_drift(modes: Modes, quadrature: TimeQuadrature) -> Array:
     return missed @ stokes_velocity(modes.kx, modes.ky, modes.scale**2, modes.sigma)
 
 
-def vertical_stokes_velocity(
-    kx: Array, ky: Array, variance: Array, sigma: Array
-) -> Array:
-    return (variance * sigma)[:, None] * jnp.stack([kx, ky], axis=-1)
-
-
-def _spectral_drift(
-    spectrum: WaveSpectrum,
-    support: Band | None,
-    velocity: Callable[[Array, Array, Array, Array], Array],
-    exclude: Band | None = None,
-) -> Array:
-    quadrature = polar_quadrature(spectrum, *VARIANCE_QUADRATURE, support)
-    weight = quadrature.weight
-    if exclude is not None:
-        weight = weight * ~in_band(exclude, spectrum, quadrature.kx, quadrature.ky)
-    sigma = intrinsic_frequency(jnp.hypot(quadrature.kx, quadrature.ky), spectrum.depth)
-    return jnp.sum(velocity(quadrature.kx, quadrature.ky, weight, sigma), axis=0)
-
-
-def unresolved_drift(
-    band: Band, spectrum: WaveSpectrum, support: Band | None = None
-) -> Array:
-    return _spectral_drift(spectrum, support, stokes_velocity, exclude=band)
-
-
-def vertical_drift(spectrum: WaveSpectrum, support: Band | None = None) -> Array:
-    return _spectral_drift(spectrum, support, vertical_stokes_velocity)
-
-
 def stokes_drift(
     modes: Modes,
     band: Band,
@@ -178,13 +123,13 @@ def stokes_drift(
     return horizontal + vertical_drift(spectrum, support) if vertical else horizontal
 
 
-def build_track(
+def build_chord_track(
     modes: Modes,
     current: CurrentModel,
     positions: Array,
     quadrature: TimeQuadrature,
     drift: Array,
-) -> Track:
+) -> ChordTrack:
     points = chord_points(positions, quadrature)
 
     def rows(buoy_points: Array) -> Array:
@@ -195,7 +140,7 @@ def build_track(
         return components(jnp.einsum("kjbc,j->kbc", velocity, quadrature.weights))
 
     basis = jax.lax.map(lambda field: integrated(*field), (current.ux, current.uy))
-    return Track(
+    return ChordTrack(
         quadrature=quadrature,
         positions=components(positions),
         velocity=jax.vmap(jax.vmap(rows))(points),
@@ -229,14 +174,14 @@ def step_moments(
     )
 
 
-def wave_step_moments(track: Track, dynamics: Dynamics, beta: Array) -> StepMoments:
+def wave_step_moments(track: ChordTrack, dynamics: Dynamics, beta: Array) -> StepMoments:
     assert track.quadrature.dt == dynamics.dt
     return step_moments(
         generator(dynamics, beta), dynamics.sponge.emission, track.quadrature
     )
 
 
-def increments(track: Track, moments: StepMoments, beta: Array) -> Increments:
+def increments(track: ChordTrack, moments: StepMoments, beta: Array) -> Increments:
     weighted = track.quadrature.weights[None, :, None, None] * track.velocity
     spread = jnp.einsum("kird,ijde->kjre", weighted, moments.between)
     noise = jnp.einsum("kjre,kjse->krs", spread, weighted)

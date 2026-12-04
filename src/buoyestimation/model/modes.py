@@ -122,3 +122,15 @@ def velocity_rows(modes: Modes, points: Array) -> tuple[Array, Array]:
         _plane_waves(modes, points, gain * modes.kx),
         _plane_waves(modes, points, gain * modes.ky),
     )
+
+
+def displacement_rows(modes: Modes, points: Array) -> tuple[Array, Array]:
+    gain = GRAVITY * modes.scale / modes.sigma**2
+    phase = points[:, :1] * modes.kx + points[:, 1:] * modes.ky
+
+    def rows(weight: Array) -> Array:
+        return jnp.concatenate(
+            [-weight * jnp.sin(phase), -weight * jnp.cos(phase)], axis=1
+        )
+
+    return rows(gain * modes.kx), rows(gain * modes.ky)

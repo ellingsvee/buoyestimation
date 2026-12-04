@@ -110,6 +110,19 @@ class Optimizer(Enum):
     ADAM = "adam"
 
 
+class Trajectory(Enum):
+    CHORD = "chord"
+    MEAN = "mean"
+
+
+@dataclass(frozen=True)
+class TrajectoryConfig:
+    models: tuple[Trajectory, ...]
+    time_nodes: int
+    track_bandwidth: float
+    drift_noise: float
+
+
 @dataclass(frozen=True)
 class EstimationConfig:
     optimizer: Optimizer
@@ -149,6 +162,7 @@ class Config:
     name: str
     waves: WaveConfig
     model: ModelConfig
+    trajectory: TrajectoryConfig
     current: FourierCurrent
     buoys: BuoyConfig
     record: RecordConfig
@@ -208,13 +222,18 @@ class Config:
     def output_dir(self) -> Path:
         return OUTPUT_ROOT / self.name / f"seed_{self.truth.seed}"
 
-    @property
-    def figure_dir(self) -> Path:
-        return self.output_dir / "figures"
+    def model_dir(self, model: Trajectory) -> Path:
+        return self.output_dir / model.value
+
+    def figure_dir(self, model: Trajectory) -> Path:
+        return self.model_dir(model) / "figures"
+
+    def animation_dir(self, model: Trajectory) -> Path:
+        return self.model_dir(model) / "animations"
 
     @property
-    def animation_dir(self) -> Path:
-        return self.output_dir / "animations"
+    def track_bandwidth(self) -> float:
+        return self.trajectory.track_bandwidth * self.waves.tp
 
     def true_current(
         self, grid: Grid, origin: tuple[float, float]
@@ -274,6 +293,18 @@ def seed_override() -> dict[str, int]:
     return {} if seed is None else dict(seed=seed)
 
 
+def trajectory_override() -> dict[str, tuple[Trajectory, ...]]:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--trajectory", choices=[t.value for t in Trajectory])
+    trajectory = parser.parse_known_args()[0].trajectory
+    return {} if trajectory is None else dict(models=(Trajectory(trajectory),))
+
+
+def trajectory_config(raw: dict) -> TrajectoryConfig:
+    models = tuple(Trajectory(m) for m in raw["models"])
+    return TrajectoryConfig(**raw | dict(models=models) | trajectory_override())
+
+
 def load_config() -> Config:
     path, raw = read_config()
     estimation = raw["estimation"]
@@ -282,6 +313,7 @@ def load_config() -> Config:
             name=path.stem,
             waves=WaveConfig(**raw["waves"]),
             model=ModelConfig(**raw["model"]),
+            trajectory=trajectory_config(raw["trajectory"]),
             current=FourierCurrent(
                 raw["current"]["order"], tuple(raw["current"]["coefficients"])
             ),

@@ -12,6 +12,7 @@ from buoyestimation.plotting import (
 )
 from examples.synthetic.figures import draw_current, draw_sponge, prior_std
 from examples.synthetic.metrics import current_fields
+from examples.synthetic.configs import load_config
 from examples.synthetic.results import Results, load_results
 
 FRAME_STEP = 2
@@ -105,8 +106,9 @@ def animate_all(results: Results, directory: Path) -> None:
 
 
 def main() -> None:
-    results = load_results()
-    animate_all(results, results.config.animation_dir)
+    config = load_config()
+    for model in config.trajectory.models:
+        animate_all(load_results(config, model), config.animation_dir(model))
 
 
 if __name__ == "__main__":

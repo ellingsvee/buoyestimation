@@ -36,15 +36,20 @@ from buoyestimation.inference.optimization import (
     preconditioned,
     step_of,
 )
+from buoyestimation.inference.chord import ChordBuoys, chord_problem
+from buoyestimation.inference.mean_position import mean_problem
 from buoyestimation.inference.problem import (
     Measurements,
     Noise,
     Problem,
-    build_problem,
-    NOISE_PARAMETERS,
     scaled_noise,
-    state_space,
     with_unresolved,
+)
+from buoyestimation.inference.state_space import (
+    is_chord,
+    noise_parameters,
+    position_rows,
+    state_space,
 )
 from buoyestimation.inference.reconstruction import (
     Marginals,
@@ -55,7 +60,7 @@ from buoyestimation.inference.reconstruction import (
 from buoyestimation.inference.sampling import sample
 
 __all__ = [
-    "NOISE_PARAMETERS",
+    "ChordBuoys",
     "CurrentEstimate",
     "Gaussian",
     "Innovation",
@@ -71,23 +76,27 @@ __all__ = [
     "StateSpace",
     "Trace",
     "adam",
-    "build_problem",
+    "chord_problem",
     "condition",
     "estimate_current",
     "fisher_information",
     "fisher_scoring",
     "hessian",
     "innovations",
+    "is_chord",
     "lbfgs",
     "log_density",
     "log_likelihood",
     "log_marginal",
     "marginals",
+    "mean_problem",
     "minimize",
     "negative_log_likelihood",
     "negative_log_marginal",
     "newton",
+    "noise_parameters",
     "observed_information",
+    "position_rows",
     "preconditioned",
     "predict",
     "predicted_improvement",

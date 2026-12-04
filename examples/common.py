@@ -36,7 +36,6 @@ class ModelConfig:
     max_angle: float
     sponge_width: float
     sponge_attenuation: float
-    time_nodes: int
 
 
 def spectrum(waves: WaveConfig) -> WaveSpectrum:

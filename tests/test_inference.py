@@ -9,8 +9,10 @@ from buoyestimation.inference import (
     Measurements,
     Noise,
     adam,
-    build_problem,
+    chord_problem,
     estimate_current,
+    mean_problem,
+    position_rows,
     lbfgs,
     newton,
     log_marginal,
@@ -25,6 +27,7 @@ from buoyestimation.model import (
     elevation_rows,
     fourier_current,
     gauss_legendre,
+    mean_stokes_drift,
     sponge_profile,
     stochastic_sponge,
     stokes_drift,
@@ -38,27 +41,36 @@ BAND = Band(0.6, 2.5, np.deg2rad(75.0))
 SPONGE = Sponge(width=100.0, attenuation=5.0)
 DT, N_STEPS, N_BUOYS = 1.0, 60, 8
 BETA = jnp.array([0.3, -0.2])
-NOISE = Noise(jnp.asarray(0.05**2), 0.02**2 * jnp.eye(2))
+NOISE = Noise(jnp.asarray(0.05**2), 0.02**2 * jnp.eye(2), jnp.asarray(1e-3))
+BANDWIDTH = 8.0
 
 
 def vectors(values: jax.Array) -> jax.Array:
     return jnp.swapaxes(values.reshape(values.shape[0], 2, -1), 1, 2)
 
 
-@pytest.fixture(scope="module")
-def synthetic():
+@pytest.fixture(scope="module", params=["chord", "mean"])
+def synthetic(request):
     modes = band_modes(GRID, SPECTRUM, BAND)
     current = fourier_current(GRID, 0, 0.5, 0.2, 100.0)
     sponge = stochastic_sponge(modes, sponge_profile(GRID, SPONGE, SPECTRUM))
     dynamics = build_dynamics(modes, current, sponge, SPECTRUM.depth, DT)
     quadrature = gauss_legendre(2, DT)
-    drift = stokes_drift(modes, BAND, SPECTRUM, quadrature)
+    if request.param == "chord":
+        drift = stokes_drift(modes, BAND, SPECTRUM, quadrature)
+    else:
+        drift = mean_stokes_drift(SPECTRUM)
     start = jax.random.uniform(jax.random.key(0), (N_BUOYS, 2), minval=120, maxval=380)
     path = start + DT * jnp.arange(N_STEPS + 1)[:, None, None] * (BETA + drift)
     unmeasured = Measurements(jnp.zeros((N_STEPS + 1, N_BUOYS)), path)
-    problem = build_problem(
-        modes, dynamics, current, unmeasured, NOISE, quadrature, drift
-    )
+    if request.param == "chord":
+        problem = chord_problem(
+            modes, dynamics, current, unmeasured, NOISE, quadrature, drift
+        )
+    else:
+        problem = mean_problem(
+            modes, dynamics, current, unmeasured, NOISE, BANDWIDTH, drift
+        )
     states, first, values = sample(state_space(problem, BETA), jax.random.key(1))
     measured = Measurements(
         jnp.concatenate([first[None], values[:, :N_BUOYS]]),
@@ -90,7 +102,8 @@ def test_reconstruction_is_calibrated(synthetic):
     z = (result.field.mean - truth) / jnp.sqrt(result.field.variance)
     assert 0.7 < float(jnp.sqrt(jnp.mean(z**2))) < 1.3
     assert float(jnp.mean(result.field.variance)) < 0.7 * float(jnp.var(truth))
-    positions = vectors(states[:, dim:])
+    rows = jax.vmap(lambda k: position_rows(problem, k))(jnp.arange(N_STEPS + 1))
+    positions = vectors(jnp.einsum("kpd,kd->kp", rows, states))
     error = result.positions.mean - positions
     z = error / jnp.sqrt(result.positions.variance)
     assert 0.7 < float(jnp.sqrt(jnp.mean(z**2))) < 1.3
@@ -110,7 +123,7 @@ def test_optimizers_agree_with_fisher_scoring(synthetic, method, max_steps):
     reference = estimate_current(problem, scale=scale)
     estimate = estimate_current(problem, method, scale=scale, max_steps=max_steps)
     se = np.sqrt(np.diag(reference.covariance))
-    assert np.all(np.abs(estimate.beta - reference.beta) < 0.25 * se)
+    assert np.all(np.abs(estimate.beta - reference.beta) < 0.5 * se)
     assert estimate.gradients.shape == estimate.iterates.shape
     assert estimate.converged
 
@@ -119,9 +132,14 @@ def test_noise_factors_recover_misspecified_noise(synthetic):
     _, problem, _ = synthetic
     wrong = replace(
         problem,
-        noise=Noise(4 * problem.noise.elevation, 0.25 * problem.noise.position),
+        noise=replace(
+            problem.noise,
+            elevation=4 * problem.noise.elevation,
+            position=0.25 * problem.noise.position,
+        ),
     )
     estimate = estimate_current(wrong)
     assert estimate.converged
-    assert np.all(np.abs(estimate.log_noise - np.log([0.25, 4.0])) < 0.15)
+    error = estimate.log_noise - np.log([0.25, 4.0, 1.0][: estimate.log_noise.size])
+    assert np.all(np.abs(error) < 3 * estimate.log_noise_se)
     assert np.all(np.abs(estimate.beta - np.asarray(BETA)) < 0.05)

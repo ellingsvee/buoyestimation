@@ -1,8 +1,9 @@
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
-from examples.synthetic.configs import Config, load_config
+from examples.synthetic.configs import Config, Trajectory
 from examples.synthetic.data import (
     Estimation,
     Observations,
@@ -19,12 +20,17 @@ LABELS = {"known": "known current", "estimated": "estimated current"}
 @dataclass(frozen=True)
 class Results:
     config: Config
+    model: Trajectory
     observations: Observations
     truth: Truth
     known: Smoothed
     estimated: Smoothed
     estimation: Estimation
     distance: np.ndarray
+
+    @property
+    def directory(self) -> Path:
+        return self.config.model_dir(self.model)
 
     @property
     def region(self) -> np.ndarray:
@@ -60,16 +66,16 @@ def nearest_buoy_distance(config: Config, positions: np.ndarray) -> np.ndarray:
     )
 
 
-def load_results() -> Results:
-    config = load_config()
-    output = config.output_dir
+def load_results(config: Config, model: Trajectory) -> Results:
+    output, fitted = config.output_dir, config.model_dir(model)
     truth = load(Truth, truth_path(output))
     return Results(
         config=config,
+        model=model,
         observations=load(Observations, observations_path(output)),
         truth=truth,
-        known=load(Smoothed, output / "known.npz"),
-        estimated=load(Smoothed, output / "estimated.npz"),
-        estimation=load(Estimation, output / "estimation.npz"),
+        known=load(Smoothed, fitted / "known.npz"),
+        estimated=load(Smoothed, fitted / "estimated.npz"),
+        estimation=load(Estimation, fitted / "estimation.npz"),
         distance=nearest_buoy_distance(config, truth.positions[:, config.train]),
     )
