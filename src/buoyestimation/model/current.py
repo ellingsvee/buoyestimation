@@ -5,7 +5,7 @@ import jax.numpy as jnp
 import numpy as np
 from jax import Array
 
-from buoyestimation.wacuba import Grid, interpolate
+from buoyestimation.wacuba import Grid
 
 
 @jax.tree_util.register_dataclass
@@ -108,18 +108,3 @@ def current_field(current: CurrentModel, beta: Array) -> tuple[Array, Array]:
         current.base_uy + jnp.tensordot(beta, current.uy, 1),
     )
 
-
-def current_at(grid: Grid, ux: Array, uy: Array, points: Array) -> Array:
-    flat = points.reshape(-1, 2)
-    values = jnp.stack(
-        [
-            interpolate(grid, jnp.fft.fft2(ux), flat),
-            interpolate(grid, jnp.fft.fft2(uy), flat),
-        ],
-        axis=-1,
-    )
-    return values.reshape(points.shape)
-
-
-def components(vectors: Array) -> Array:
-    return jnp.concatenate([vectors[..., 0], vectors[..., 1]], axis=-1)

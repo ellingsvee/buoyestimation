@@ -112,25 +112,3 @@ def elevation_rows(modes: Modes, points: Array) -> Array:
     """
     return _plane_waves(modes, points, modes.scale)
 
-
-def velocity_rows(modes: Modes, points: Array) -> tuple[Array, Array]:
-    """
-    Evaluate the horizontal orbital velocity u = g*k*scale/sigma at arbitrary points as a linear function of x.
-    """
-    gain = GRAVITY * modes.scale / modes.sigma
-    return (
-        _plane_waves(modes, points, gain * modes.kx),
-        _plane_waves(modes, points, gain * modes.ky),
-    )
-
-
-def displacement_rows(modes: Modes, points: Array) -> tuple[Array, Array]:
-    gain = GRAVITY * modes.scale / modes.sigma**2
-    phase = points[:, :1] * modes.kx + points[:, 1:] * modes.ky
-
-    def rows(weight: Array) -> Array:
-        return jnp.concatenate(
-            [-weight * jnp.sin(phase), -weight * jnp.cos(phase)], axis=1
-        )
-
-    return rows(gain * modes.kx), rows(gain * modes.ky)

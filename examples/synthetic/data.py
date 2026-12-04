@@ -26,12 +26,7 @@ class Smoothed:
     field_variance: np.ndarray
     heldout_mean: np.ndarray
     heldout_variance: np.ndarray
-    position_mean: np.ndarray
-    position_variance: np.ndarray
-    center_mean: np.ndarray
-    center_variance: np.ndarray
-    elevation_innovations: np.ndarray
-    position_innovations: np.ndarray
+    innovations: np.ndarray
     log_likelihood: float
     elapsed: float
     log_noise: np.ndarray
@@ -53,8 +48,6 @@ class Estimation:
     elapsed: float
     log_noise: np.ndarray
     log_noise_se: np.ndarray
-    channel_information: np.ndarray
-    drift: np.ndarray
 
     @property
     def log_marginal(self) -> float:

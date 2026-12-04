@@ -138,29 +138,6 @@ def plot_data_elevation(results: Results, directory: Path) -> None:
     )
 
 
-def plot_data_increments(results: Results, directory: Path) -> None:
-    config = results.config
-    buoy = config.train[config.diagnostics.series_buoy]
-    window = series_window(results)[1:]
-    times = config.times[1:][window]
-    true = np.diff(results.truth.positions[:, buoy, 0])[window]
-    measured = np.diff(results.observations.positions[:, buoy, 0])[window]
-    mean = np.full(times.size, results.true_beta[0] * config.record.interval)
-    plot_lines(
-        directory / "increments.pdf",
-        {
-            TRUTH: (times, true),
-            MEASURED: (times, measured),
-            r"$U_x \Delta t$": (times, mean),
-        },
-        xlabel=r"$t$ [s]",
-        ylabel=r"$x$ displacement per step [m]",
-        colors=COLORS | {r"$U_x \Delta t$": "grey"},
-        styles={MEASURED: "x", r"$U_x \Delta t$": "--"},
-        size=(10.0, 4.5),
-    )
-
-
 def optimization_gaps(results: Results) -> tuple[np.ndarray, float, float]:
     estimation = results.estimation
     best = max(float(estimation.log_marginals.max()), estimation.log_marginal_truth)
@@ -570,22 +547,16 @@ def plot_calibrations(results: Results, directory: Path) -> None:
 def plot_innovation_acf(results: Results, directory: Path) -> None:
     max_lag = results.config.diagnostics.max_lag
     lags = np.arange(max_lag + 1) * results.config.record.interval
-    lines, colors, styles = {}, {}, {}
-    for key, s in results.smoothers:
-        for kind, values, style in (
-            ("elevation", s.elevation_innovations, "-"),
-            ("position", s.position_innovations, "--"),
-        ):
-            name = f"{LABELS[key]}, {kind}"
-            lines[name] = (lags, autocorrelation(values, max_lag))
-            colors[name], styles[name] = METHOD_COLORS[key], style
+    lines = {
+        LABELS[key]: (lags, autocorrelation(s.innovations, max_lag))
+        for key, s in results.smoothers
+    }
     plot_lines(
         directory / "acf.pdf",
         lines,
         xlabel=r"lag [s]",
         ylabel=r"autocorrelation",
-        colors=colors,
-        styles=styles,
+        colors={LABELS[key]: METHOD_COLORS[key] for key, _ in results.smoothers},
     )
 
 
@@ -593,19 +564,15 @@ def plot_innovation_histogram(results: Results, directory: Path) -> None:
     s = results.estimated
     edges = np.linspace(-5.0, 5.0, HISTOGRAM_BINS + 1)
     fig, ax = plt.subplots(figsize=(7.0, 4.5), layout="constrained")
-    for kind, values, color in (
-        ("elevation", s.elevation_innovations, METHOD_COLORS["estimated"]),
-        ("position", s.position_innovations, METHOD_COLORS["reference"]),
-    ):
-        ax.hist(
-            values.ravel(),
-            edges,
-            density=True,
-            histtype="step",
-            color=color,
-            linewidth=1.5,
-            label=kind,
-        )
+    ax.hist(
+        s.innovations.ravel(),
+        edges,
+        density=True,
+        histtype="step",
+        color=METHOD_COLORS["estimated"],
+        linewidth=1.5,
+        label=LABELS["estimated"],
+    )
     grid = np.linspace(edges[0], edges[-1], 400)
     ax.plot(
         grid,
@@ -621,31 +588,11 @@ def plot_innovation_histogram(results: Results, directory: Path) -> None:
     save_figure(fig, directory / "histogram.pdf")
 
 
-def plot_position_rmse(results: Results, directory: Path) -> None:
-    config = results.config
-    times = config.times
-    truth = results.truth.positions[:, config.train]
-    measured = results.observations.positions[:, config.train]
-    lines = {
-        LABELS[key]: (times, np.sqrt(np.mean((s.position_mean - truth) ** 2, (1, 2))))
-        for key, s in results.smoothers
-    }
-    lines[MEASURED] = (times, np.sqrt(np.mean((measured - truth) ** 2, axis=(1, 2))))
-    plot_lines(
-        directory / "position_rmse.pdf",
-        lines,
-        xlabel=r"$t$ [s]",
-        ylabel=r"position RMSE [m]",
-        colors=COLORS,
-    )
-
-
 FIGURES = {
     "data": (
         plot_data_tracks,
         plot_data_track_zoom,
         plot_data_elevation,
-        plot_data_increments,
     ),
     "optimization": (
         plot_optimization_loss,
@@ -664,7 +611,6 @@ FIGURES = {
         plot_rmse_time,
         plot_rmse_distance,
         plot_heldout_series,
-        plot_position_rmse,
     ),
     "calibration": (plot_calibrations,),
     "innovations": (plot_innovation_acf, plot_innovation_histogram),

@@ -44,12 +44,6 @@ max_angle = 75.0
 sponge_width = 1.5
 sponge_attenuation = 5.0
 
-[trajectory]
-models = ["chord", "mean"]
-time_nodes = 3
-track_bandwidth = 1.0
-drift_noise = 1e-2
-
 [current_model]
 kind = "fourier"
 order = 1

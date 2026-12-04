@@ -24,9 +24,7 @@ uv run python -m examples.synthetic.animations --config examples/synthetic/confi
 
 Set `estimation.optimizer` to `fisher` (default), `newton`, `lbfgs` or `adam`.
 
-`trajectory.models` lists the buoy trajectory models to fit on the same data: `chord` (velocity integrated along the chord between observed positions, `latex/old`) and `mean` (mean position plus orbital displacement, `latex/main.tex`). `--trajectory chord|mean` runs only one. Fits and metrics go to `output/<config>/seed_<N>/<model>/`.
-
-`--seed N` overrides `truth.seed`; outputs go to `examples/synthetic/output/<config>/seed_<N>/`. To run several configs and seeds on IDUN and compare the models (per-model table plus paired per-seed differences mean - chord):
+`--seed N` overrides `truth.seed`; outputs go to `examples/synthetic/output/<config>/seed_<N>/`. To run several configs and seeds on IDUN and summarize them:
 
 ```bash
 sbatch jobs/synthetic.sh

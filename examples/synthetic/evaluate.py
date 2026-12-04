@@ -10,14 +10,12 @@ from examples.synthetic.results import load_results
 
 def main() -> None:
     config = load_config()
-    for model in config.trajectory.models:
-        results = load_results(config, model)
-        metrics = json.dumps(asdict(compute_metrics(results)), indent=2)
-        (results.directory / "metrics.json").write_text(metrics)
-        print(f"{config.name} [{model.value}]")
-        print(metrics)
-        plot_all(results, config.figure_dir(model))
-        animate_all(results, config.animation_dir(model))
+    results = load_results(config)
+    metrics = json.dumps(asdict(compute_metrics(results)), indent=2)
+    (results.directory / "metrics.json").write_text(metrics)
+    print(metrics)
+    plot_all(results, config.figure_dir)
+    animate_all(results, config.animation_dir)
 
 
 if __name__ == "__main__":

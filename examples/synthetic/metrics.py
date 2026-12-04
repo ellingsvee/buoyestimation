@@ -5,8 +5,7 @@ import numpy as np
 from jax.scipy.special import gammaincc
 from jax.scipy.stats import norm
 
-from buoyestimation.model import current_field, reference_track
-from examples.synthetic.configs import Trajectory
+from buoyestimation.model import current_field
 from examples.synthetic.data import Smoothed
 from examples.synthetic.results import Results
 
@@ -29,17 +28,10 @@ class WaveMetrics:
     field_coverage: float
     heldout_rmse: float
     heldout_coverage: float
-    position_rmse: float
-    position_rmse_measured: float
-    position_coverage: float
-    elevation_innovation_z2: float
-    position_innovation_z2: float
-    elevation_innovation_lag1: float
-    position_innovation_lag1: float
-    elevation_innovation_lag2: float
-    position_innovation_lag2: float
-    elevation_innovation_acf_max: float
-    position_innovation_acf_max: float
+    innovation_z2: float
+    innovation_lag1: float
+    innovation_lag2: float
+    innovation_acf_max: float
     noise_factors: tuple[float, ...]
 
 
@@ -50,9 +42,6 @@ class Parameter:
     estimate: float
     se: float
     z: float
-    se_full_fisher: float
-    se_without_elevation: float
-    se_without_positions: float
 
 
 @dataclass(frozen=True)
@@ -78,17 +67,8 @@ class CurrentMetrics:
 
 
 @dataclass(frozen=True)
-class TrajectoryMetrics:
-    model: str
-    stokes_drift: tuple[float, ...]
-    drift_noise: float
-    reference_track_rmse: float
-
-
-@dataclass(frozen=True)
 class Metrics:
     coverage_level: float
-    trajectory: TrajectoryMetrics
     data: DataMetrics
     known: WaveMetrics
     estimated: WaveMetrics
@@ -150,8 +130,6 @@ def wave_metrics(results: Results, smoothed: Smoothed) -> WaveMetrics:
     config, truth = results.config, results.truth
     region = results.region
     heldout = truth.elevations[:, config.heldout]
-    positions = truth.positions[:, config.train]
-    measured = results.observations.positions[:, config.train]
     return WaveMetrics(
         log_likelihood=smoothed.log_likelihood,
         field_rmse=rmse(smoothed.field_mean[region], truth.eta[region]),
@@ -165,30 +143,11 @@ def wave_metrics(results: Results, smoothed: Smoothed) -> WaveMetrics:
         heldout_coverage=coverage(
             smoothed.heldout_mean, smoothed.heldout_variance, heldout, LEVEL
         ),
-        position_rmse=rmse(smoothed.position_mean, positions),
-        position_rmse_measured=rmse(measured, positions),
-        position_coverage=coverage(
-            smoothed.position_mean, smoothed.position_variance, positions, LEVEL
-        ),
-        elevation_innovation_z2=float(np.mean(smoothed.elevation_innovations**2)),
-        position_innovation_z2=float(np.mean(smoothed.position_innovations**2)),
-        elevation_innovation_lag1=float(
-            autocorrelation(smoothed.elevation_innovations, 1)[1]
-        ),
-        position_innovation_lag1=float(
-            autocorrelation(smoothed.position_innovations, 1)[1]
-        ),
-        elevation_innovation_lag2=float(
-            autocorrelation(smoothed.elevation_innovations, 2)[2]
-        ),
-        position_innovation_lag2=float(
-            autocorrelation(smoothed.position_innovations, 2)[2]
-        ),
-        elevation_innovation_acf_max=acf_max(
-            smoothed.elevation_innovations, config.diagnostics.max_lag
-        ),
-        position_innovation_acf_max=acf_max(
-            smoothed.position_innovations, config.diagnostics.max_lag
+        innovation_z2=float(np.mean(smoothed.innovations**2)),
+        innovation_lag1=float(autocorrelation(smoothed.innovations, 1)[1]),
+        innovation_lag2=float(autocorrelation(smoothed.innovations, 2)[2]),
+        innovation_acf_max=acf_max(
+            smoothed.innovations, config.diagnostics.max_lag
         ),
         noise_factors=tuple(float(f) for f in np.exp(smoothed.log_noise)),
     )
@@ -206,17 +165,6 @@ def current_fields(results: Results) -> tuple[np.ndarray, np.ndarray, np.ndarray
     return truth, estimate, np.sqrt(np.clip(variance, 0.0, None))
 
 
-def channel_se(results: Results) -> np.ndarray:
-    config = results.config
-    precision = np.diag(1 / np.asarray(config.current_basis().scale, np.float64) ** 2)
-    return np.stack(
-        [
-            np.sqrt(np.diag(np.linalg.inv(np.asarray(info, np.float64) + precision)))
-            for info in results.estimation.channel_information
-        ]
-    )
-
-
 def current_metrics(results: Results) -> CurrentMetrics:
     config, estimation = results.config, results.estimation
     truth, estimate, std = current_fields(results)
@@ -228,7 +176,6 @@ def current_metrics(results: Results) -> CurrentMetrics:
     wald = float(difference @ information @ difference)
     ratio = 2 * (estimation.log_marginal - estimation.log_marginal_truth)
     names = config.parameter_names
-    channels = channel_se(results)
     return CurrentMetrics(
         optimizer=config.estimation.optimizer.value,
         converged=estimation.converged,
@@ -250,47 +197,15 @@ def current_metrics(results: Results) -> CurrentMetrics:
         noise_factors=tuple(float(f) for f in np.exp(estimation.log_noise)),
         noise_log_se=tuple(float(s) for s in estimation.log_noise_se),
         parameters=tuple(
-            Parameter(name, float(t), float(b), float(s), float(d / s), *map(float, c))
-            for name, t, b, s, d, c in zip(
-                names, true_beta, beta, se, difference, channels.T
-            )
+            Parameter(name, float(t), float(b), float(s), float(d / s))
+            for name, t, b, s, d in zip(names, true_beta, beta, se, difference)
         ),
-    )
-
-
-def smoothed_track(results: Results, positions: np.ndarray) -> np.ndarray:
-    config = results.config
-    return np.asarray(
-        reference_track(
-            jnp.asarray(positions), config.record.interval, config.track_bandwidth
-        )
-    )
-
-
-def trajectory_metrics(results: Results) -> TrajectoryMetrics:
-    config, estimation = results.config, results.estimation
-    mean = results.model == Trajectory.MEAN
-    train = config.train
-    track_rmse = rmse(
-        smoothed_track(results, results.observations.positions[:, train]),
-        smoothed_track(results, results.truth.positions[:, train]),
-    )
-    return TrajectoryMetrics(
-        model=results.model.value,
-        stokes_drift=tuple(float(d) for d in estimation.drift),
-        drift_noise=(
-            config.trajectory.drift_noise * float(np.exp(estimation.log_noise[2]))
-            if mean
-            else np.nan
-        ),
-        reference_track_rmse=track_rmse if mean else np.nan,
     )
 
 
 def compute_metrics(results: Results) -> Metrics:
     return Metrics(
         coverage_level=LEVEL,
-        trajectory=trajectory_metrics(results),
         data=data_metrics(results),
         known=wave_metrics(results, results.known),
         estimated=wave_metrics(results, results.estimated),

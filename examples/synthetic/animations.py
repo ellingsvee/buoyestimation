@@ -107,8 +107,7 @@ def animate_all(results: Results, directory: Path) -> None:
 
 def main() -> None:
     config = load_config()
-    for model in config.trajectory.models:
-        animate_all(load_results(config, model), config.animation_dir(model))
+    animate_all(load_results(config), config.animation_dir)
 
 
 if __name__ == "__main__":
