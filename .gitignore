@@ -10,8 +10,8 @@ wheels/
 .venv
 
 # Experiment outputs
-examples/*/output/
-examples/.jax_cache/
+examples/*/output
+examples/.jax_cache
 *.pdf
 *.gif
 
@@ -19,4 +19,5 @@ examples/.jax_cache/
 latex
 
 # Slurm logs
-logs/
+logs
+jobs
